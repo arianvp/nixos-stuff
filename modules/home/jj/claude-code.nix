@@ -24,6 +24,15 @@ let
       ];
     }
   ];
+  # Claude Code waits on these hooks, so they get a timeout.
+  snapshot = map (h: h // { hooks = map (c: c // { timeout = 30; }) h.hooks; }) (
+    hook "claude-jj-snapshot" ''
+      cd "$(jq -r .cwd)" 2>/dev/null || exit 0
+      jj root >/dev/null 2>&1 || exit 0
+      # stdout of UserPromptSubmit hooks is injected into the context.
+      jj util snapshot >/dev/null
+    ''
+  );
   # Not under .claude/: Claude's sandbox mounts the project's .claude/ read-only,
   # which would make every worktree beneath it read-only too.
   worktrees = ".work";
@@ -154,6 +163,10 @@ in
           jq -n --arg msg "$diff" '{systemMessage: $msg}'
         ''
       );
+      UserPromptSubmit = snapshot;
+      Stop = snapshot;
+      StopFailure = snapshot;
+      SubagentStop = snapshot;
       WorktreeRemove = hook "claude-worktree-remove" ''
         path="$(jq -r .worktree_path)"
         # WorktreeCreate puts worktrees at <main checkout>/${worktrees}/<name>.
