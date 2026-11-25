@@ -1,7 +1,19 @@
-{ config, pkgs, utils, ... }:
+{ config, lib, pkgs, utils, ... }:
 let
   # The adapter by its serial number, whichever ttyUSB it comes up as.
   port = "serial/by-id/usb-Prolific_Technology_Inc._USB-Serial_Controller_ATALb147613-if00-port0";
+
+  # The MM CLASS 65's two keyboard interfaces. With NKRO on, QMK sends the
+  # keys on the second one.
+  keyboardSerial = "MM_CLASS_65_R3_vial:f64c2b3c";
+  keyboards = map (s: "input/by-id/usb-${keyboardSerial}-${s}") [ "event-kbd" "if02-event-kbd" ];
+
+  deviceUnit = path: "${utils.escapeSystemdPath "/dev/${path}"}.device";
+
+  ampex210-keyboard = pkgs.writers.writePython3Bin "ampex210-keyboard" {
+    libraries = ps: [ ps.evdev ps.xkbcommon ];
+    flakeIgnore = [ "E501" ];
+  } (builtins.readFile ./ampex210-keyboard.py);
 in
 {
 
@@ -54,8 +66,44 @@ in
   systemd.services."serial-getty@${utils.escapeSystemdPath port}" = {
     overrideStrategy = "asDropin";
     serviceConfig.ExecStart = config.systemd.services."serial-getty@".serviceConfig.ExecStart;
-    wantedBy = [ "${utils.escapeSystemdPath "/dev/${port}"}.device" ];
+    wantedBy = [ (deviceUnit port) ];
     environment.TERM = "dumb";
+  };
+
+  # Types on the 210's line from the USB keyboard while both are plugged in.
+  # F4, one of the unused keys on the left, hands the keyboard back to the
+  # desktop and takes it again. Input devices get no device units unless
+  # tagged.
+  services.udev.extraRules = ''
+    SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_SERIAL}=="${keyboardSerial}", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ampex210-keyboard.service"
+  '';
+
+  systemd.services.ampex210-keyboard = {
+    description = "Type on the Ampex 210 from the USB keyboard";
+    wantedBy = [ (deviceUnit port) ];
+    bindsTo = map deviceUnit ([ port ] ++ keyboards);
+    after = map deviceUnit ([ port ] ++ keyboards);
+    serviceConfig = {
+      ExecStart = utils.escapeSystemdExecArgs ([ (lib.getExe ampex210-keyboard) "--toggle" "KEY_F4" "/dev/${port}" ] ++ map (k: "/dev/${k}") keyboards);
+      Restart = "on-failure";
+      # TIOCSTI on another process's tty, which login makes the user's own.
+      CapabilityBoundingSet = [ "CAP_SYS_ADMIN" "CAP_DAC_OVERRIDE" ];
+      DevicePolicy = "closed";
+      DeviceAllow = [ "char-input rw" "char-ttyUSB w" ];
+      NoNewPrivileges = true;
+      PrivateNetwork = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      PrivateTmp = true;
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      ProtectControlGroups = true;
+      RestrictAddressFamilies = "none";
+      RestrictNamespaces = true;
+      LockPersonality = true;
+      MemoryDenyWriteExecute = true;
+      SystemCallArchitectures = "native";
+    };
   };
 
   # The shell then runs the terminal in its native Ampex mode, which vpagent
