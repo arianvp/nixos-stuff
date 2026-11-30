@@ -32,13 +32,18 @@ firmware measured exactly the predicted PCR values.
 ## Usage
 
 ```console
-$ nix build .#pcrs && cat result
-$ nix flake check            # boot the image and compare the measured PCRs
-$ nix run .#create-ami       # upload with coldsnap, register with NitroTPM; prints the AMI ID
+$ nix build .#attestable-ami-pcrs && cat result
+$ nix build .#checks.x86_64-linux.attestable-ami-measured-boot  # boot the image and compare the measured PCRs
+$ nix run .#attestable-ami-create-ami  # upload with coldsnap, register with NitroTPM; prints the AMI ID
 ```
 
+Run them from the root of the repository. The image is built for the system
+Nix runs on: `x86_64-linux` for Intel and AMD instances, `aarch64-linux` for
+Graviton, which also names the checks.
+
 Lock a KMS key to the image by adding conditions on the values from
-`nix build .#pcrs` to the key policy statement that allows `kms:Decrypt`:
+`nix build .#attestable-ami-pcrs` to the key policy statement that allows
+`kms:Decrypt`:
 
 ```json
 "Condition": {
