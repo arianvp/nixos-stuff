@@ -78,18 +78,34 @@
             host
           ];
         };
+
+      # The examples, built for the platforms they run on.
+      attestable-ami = forSystems [ "x86_64-linux" "aarch64-linux" ] (
+        pkgs:
+        import ./examples/attestable-ami {
+          pkgs = pkgs.extend (import ./overlays/vm-tests.nix);
+          inherit (unstable.lib) nixosSystem;
+        }
+      );
     in
     {
       overlays.spire = import ./overlays/spire.nix;
 
       devShells = forSystems [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (import ./devshells.nix);
-      packages = forSystems [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (import ./packages);
+      packages = unstable.lib.recursiveUpdate (forSystems [
+        "x86_64-linux"
+        "aarch64-linux"
+        "aarch64-darwin"
+      ] (import ./packages)) (unstable.lib.mapAttrs (_: example: example.packages) attestable-ami);
       checks =
-        unstable.lib.recursiveUpdate (forSystems [ "x86_64-linux" "aarch64-linux" ] (import ./checks.nix))
+        unstable.lib.foldr unstable.lib.recursiveUpdate { } [
+          (forSystems [ "x86_64-linux" "aarch64-linux" ] (import ./checks.nix))
+          (unstable.lib.mapAttrs (_: example: example.checks) attestable-ami)
           {
             # Built on every PR so ./herculesCI.nix only has to evaluate the PR's toplevel.
             aarch64-linux.altra-toplevel = self.nixosConfigurations.altra.config.system.build.toplevel;
-          };
+          }
+        ];
 
       herculesCI = import ./herculesCI.nix { inherit self unstable nixbot; };
 
