@@ -29,6 +29,10 @@ let
     .config.system.build.images.attestable-ami.passthru.config.system.build.secureBoot;
 
   raw = image: "${image}/${image.passthru.filePath}";
+
+  inherit (appliance.config.nixpkgs) hostPlatform;
+  # Enclaves need at least 4 vCPUs.
+  instanceType = if hostPlatform.isAarch64 then "m7g.xlarge" else "m7i.xlarge";
 in
 writers.writePython3Bin "e2e"
   {
@@ -50,6 +54,8 @@ writers.writePython3Bin "e2e"
         "@uefi_data@"
         "@other_uefi_data@"
         "@sandbox@"
+        "@architecture@"
+        "@instance_type@"
       ]
       [
         alias
@@ -59,6 +65,8 @@ writers.writePython3Bin "e2e"
         (lib.optionalString (secureBoot != null) "${secureBoot}/uefi-data.aws")
         (lib.optionalString (secureBoot != null) "${otherSecureBoot}/uefi-data.aws")
         (lib.optionalString (e2e.config.services ? nitro-sandbox) "1")
+        hostPlatform.linuxArch
+        instanceType
       ]
       (builtins.readFile ./e2e.py)
   )
