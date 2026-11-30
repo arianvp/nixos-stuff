@@ -1,6 +1,7 @@
 # Boots the disk image of ./single-uki.nix under OVMF with a software TPM, and
-# checks that the PCRs the firmware measured into the SHA-384 bank, which is
-# the bank NitroTPM uses, are the ones `system.build.pcrs` predicts.
+# checks that the PCRs of the SHA-384 bank, which is the bank NitroTPM uses,
+# are the ones `system.build.pcrs` predicts once the initrd has measured the
+# os-separator. The firmware leaves PCR 12 alone, so it holds just that event.
 { lib, ... }:
 {
   name = "nitrotpm";
@@ -36,6 +37,7 @@
       image = nodes.machine.system.build.images.single-uki;
     in
     ''
+      import hashlib
       import json
       import os
       import subprocess
@@ -44,6 +46,12 @@
       with open("${image.passthru.config.system.build.pcrs}") as f:
           expected = json.load(f)["Measurements"]
       t.assertEqual(expected.pop("HashAlgorithm"), "SHA384")
+
+      with subtest("PCR12 holds the os-separator"):
+          t.assertEqual(
+              expected["PCR12"].lower(),
+              hashlib.sha384(bytes(48) + hashlib.sha384(b"os-separator").digest()).hexdigest(),
+          )
 
       disk = tempfile.NamedTemporaryFile()
       subprocess.run(
