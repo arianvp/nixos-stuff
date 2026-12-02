@@ -6,9 +6,10 @@ import { DEFAULT_REV, resolve } from "./stack.ts";
 import { submit } from "./submit.ts";
 import { sync, syncable } from "./sync.ts";
 
-const usage = `usage: jj stack <submit|merge|sync> [REV] [--remote NAME] [--dry-run] [--force-description]
+const usage = `usage: jj stack <submit|merge|sync> [REV] [--remote NAME] [--dry-run] [--force-description] [--draft|--ready]
 
-  submit  push trunk()..REV, open or update one PR per change, and stack them on GitHub
+  submit  push trunk()..REV, open or update one PR per change, and stack them on GitHub;
+          --draft makes every PR in the stack a draft, --ready marks them ready for review
   merge   merge REV's PR and everything below it, then sync
   sync    fetch, converge divergent changes, rebase onto trunk() and push`;
 
@@ -18,6 +19,8 @@ const { positionals, values } = parseArgs({
     remote: { type: "string", default: "origin" },
     "dry-run": { type: "boolean", default: false },
     "force-description": { type: "boolean", default: false },
+    draft: { type: "boolean", default: false },
+    ready: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
 });
@@ -29,10 +32,12 @@ try {
   if (values.help || !command) {
     console.log(usage);
   } else if (command === "submit") {
+    if (values.draft && values.ready) throw new Error("--draft and --ready are mutually exclusive");
     await submit(await connect(remote), resolve(rev), {
       remote,
       dryRun: values["dry-run"],
       forceDescription: values["force-description"],
+      draft: values.draft ? true : values.ready ? false : undefined,
     });
   } else if (command === "merge") {
     const above = syncable(rev);
