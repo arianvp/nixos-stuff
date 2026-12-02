@@ -204,8 +204,7 @@ in
       with open("${image.passthru.config.system.build.pcrs}") as f:
           expected = json.load(f)["Measurements"]
 
-      # The firmware leaves PCR 12 alone, but systemd measures the user data
-      # into it.
+      # After the os-separator, systemd measures the user data into PCR 12.
       expected["PCR12"] = subprocess.run(
           ["${predict-pcr12}/bin/predict-pcr12", "${userData}"],
           check=True, capture_output=True, text=True,

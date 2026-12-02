@@ -32,8 +32,10 @@ And the AWS specifics:
 - `modules/imds.nix`: systemd's IMDS support, which imports credentials from
   the instance's user data, and measures the user data into PCR12 first.
 - `modules/nitrotpm.nix`: `system.build.pcrs`, the PCR values NitroTPM will
-  report, computed by `nitro-tpm-pcr-compute` from the UKI.
-- `predict-pcr12.nix`: the PCR12 value for a given user data file.
+  report, computed by `nitro-tpm-pcr-compute` from the UKI. Before leaving
+  the initrd, systemd seals PCR4, PCR7 and PCR12 with an `os-separator` event.
+- `predict-pcr12.nix`: the PCR12 value for a given user data file, measured
+  after the `os-separator`.
 - `modules/kms-decrypt.nix`: decrypts secrets from the user data with a KMS
   key pinned in `kms-key-arn.txt`. KMS only releases them to an instance that
   presents the PCR values of this image and this user data.
