@@ -6,6 +6,8 @@ interface Options {
   remote: string;
   dryRun: boolean;
   forceDescription: boolean;
+  /** The draft state to give every PR; undefined opens new PRs ready and leaves existing ones alone. */
+  draft: boolean | undefined;
 }
 
 const normalize = (text: string) => text.replace(/\r\n/g, "\n").trim();
@@ -27,7 +29,7 @@ function updatable(onGitHub: string, wanted: string, history: string[], force: b
  * the stack was reordered, the GitHub stack is dissolved and every PR whose base moves is
  * parked on trunk before anything is pushed.
  */
-export async function submit(gh: Repo, stack: Entry[], { remote, dryRun, forceDescription }: Options): Promise<void> {
+export async function submit(gh: Repo, stack: Entry[], { remote, dryRun, forceDescription, draft }: Options): Promise<void> {
   const { octokit, owner, repo } = gh;
   /** Does what `plan` says, or only says it on a dry run; `run` returns what it did. */
   const act = async (plan: string, run: () => Promise<string>) => {
@@ -72,7 +74,7 @@ export async function submit(gh: Repo, stack: Entry[], { remote, dryRun, forceDe
   for (const [i, change] of stack.entries()) {
     const pr = prs[i];
     if (!pr) {
-      await act(`open a PR for ${change.branch} onto ${bases[i]}`, async () => {
+      await act(`open a ${draft ? "draft " : ""}PR for ${change.branch} onto ${bases[i]}`, async () => {
         const { data } = await octokit.request("POST /repos/{owner}/{repo}/pulls", {
           owner,
           repo,
@@ -80,14 +82,35 @@ export async function submit(gh: Repo, stack: Entry[], { remote, dryRun, forceDe
           base: bases[i],
           title: change.title,
           body: change.body,
+          draft: draft ?? false,
         });
-        prs[i] = { number: data.number, title: data.title, body: data.body ?? "", base: bases[i], headSha: data.head.sha };
-        return `opened #${data.number} onto ${bases[i]}: ${data.html_url}`;
+        prs[i] = {
+          number: data.number,
+          nodeId: data.node_id,
+          draft: data.draft ?? false,
+          title: data.title,
+          body: data.body ?? "",
+          base: bases[i],
+          headSha: data.head.sha,
+        };
+        return `opened ${draft ? "draft " : ""}#${data.number} onto ${bases[i]}: ${data.html_url}`;
       });
       continue;
     }
 
     if (pr.base !== bases[i]) await setBase(pr, bases[i]);
+
+    if (draft !== undefined && pr.draft !== draft) {
+      const [plan, done, mutation] = draft
+        ? [`convert #${pr.number} to a draft`, `converted #${pr.number} to a draft`, "convertPullRequestToDraft"]
+        : [`mark #${pr.number} ready for review`, `marked #${pr.number} ready for review`, "markPullRequestReadyForReview"];
+      await act(plan, async () => {
+        await octokit.graphql(`mutation($id: ID!) { ${mutation}(input: { pullRequestId: $id }) { clientMutationId } }`, {
+          id: pr.nodeId,
+        });
+        return done;
+      });
+    }
 
     const history = descriptions(change.changeId).map((d) => d.trim().split("\n"));
     const update: { title?: string; body?: string } = {};

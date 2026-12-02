@@ -14,6 +14,8 @@ export type MergeMethod = "rebase" | "merge" | "squash";
 
 export interface PullRequest {
   number: number;
+  nodeId: string;
+  draft: boolean;
   title: string;
   body: string;
   base: string;
@@ -62,7 +64,17 @@ export async function findPullRequest({ octokit, owner, repo }: Repo, branch: st
     head: `${owner}:${branch}`,
   });
   const pr = data[0];
-  return pr && { number: pr.number, title: pr.title, body: pr.body ?? "", base: pr.base.ref, headSha: pr.head.sha };
+  return (
+    pr && {
+      number: pr.number,
+      nodeId: pr.node_id,
+      draft: pr.draft ?? false,
+      title: pr.title,
+      body: pr.body ?? "",
+      base: pr.base.ref,
+      headSha: pr.head.sha,
+    }
+  );
 }
 
 export async function findStack({ octokit, owner, repo }: Repo, pr: number): Promise<Stack | undefined> {
