@@ -36,10 +36,10 @@ PREDICT_PCR12 = "@predict_pcr12@"
 UEFI_DATA = "@uefi_data@"
 OTHER_UEFI_DATA = "@other_uefi_data@"
 SANDBOX = "@sandbox@"
+ARCHITECTURE = "@architecture@"
 
 
-# Enclaves need at least 4 vCPUs.
-INSTANCE_TYPE = os.environ.get("INSTANCE_TYPE", "m7i.xlarge")
+INSTANCE_TYPE = os.environ.get("INSTANCE_TYPE", "@instance_type@")
 RUN = f"attestable-ami-e2e-{int(time.time())}"
 TAG = {"Key": "attestable-ami-e2e", "Value": RUN}
 # Instances start and terminate within a minute or two.
@@ -233,7 +233,7 @@ def upload(cleanup, image_file):
 def register(cleanup, name, snapshot, **register):
     ami = ec2.register_image(
         Name=f"{RUN}-{name}",
-        Architecture="x86_64",
+        Architecture=ARCHITECTURE,
         EnaSupport=True,
         VirtualizationType="hvm",
         RootDeviceName="/dev/xvda",

@@ -59,6 +59,9 @@ $ nix flake check            # boot the image and compare the measured PCRs
 $ nix run .#create-ami       # upload with coldsnap, register with NitroTPM; prints the AMI ID
 ```
 
+The image is built for the system Nix runs on: `x86_64-linux` for Intel and
+AMD instances, `aarch64-linux` for Graviton.
+
 The serial console (`aws ec2 get-console-output`) shows the PCRs the instance
 actually measured, for comparison with the key policy.
 
@@ -69,7 +72,8 @@ PCRs, that KMS releases a secret and a TLS key to it but not to the same image
 with other user data, and, where the flake has them, that Secure Boot refuses
 any other UKI and that a parent spawns a Nitro Sandbox. It removes everything
 it created again, except for the key, which KMS deletes after 7 days.
-`KEEP=1` keeps everything for inspection.
+`KEEP=1` keeps everything for inspection. It launches an m7i.xlarge or, on
+`aarch64-linux`, an m7g.xlarge; `INSTANCE_TYPE` picks another.
 
 ## Bringing a secret
 
