@@ -11,6 +11,15 @@
 
   users.allowNoPasswordLogin = true;
 
+  # Nobody logs in to edit files, raise privileges or render text.
+  programs.nano.enable = false;
+  security.sudo.enable = false;
+  fonts.fontconfig.enable = false;
+
+  # EC2 describes its hardware with ACPI, and the UKI boots without a device
+  # tree.
+  hardware.deviceTree.enable = false;
+
   fileSystems."/" = {
     fsType = "tmpfs";
     options = [ "mode=0755" ];
