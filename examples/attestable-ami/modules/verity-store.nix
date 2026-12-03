@@ -7,13 +7,28 @@
 # The kernel command line carries the hash tree's root hash (`usrhash=`), so
 # whatever measures the command line commits to every byte of the store, and a
 # block that doesn't match the hash can't be read.
-{ modulesPath, ... }:
+{ config, modulesPath, ... }:
 {
   imports = [ "${modulesPath}/image/repart.nix" ];
 
   image.repart = {
     enable = true;
     verityStore.enable = true;
+
+    # What the EROFS documentation suggests for small images: LZ4HC, which
+    # decompresses fastest, in clusters of up to 64 KiB, with the tails of
+    # files packed together and duplicate data stored once. Inodes and
+    # directories are gathered in a metadata zone, so that looking up a path
+    # reads blocks that lie together.
+    partitions.${config.image.repart.verityStore.partitionIds.store}.repartConfig = {
+      Compression = "lz4hc";
+      CompressionLevel = 12;
+    };
+    mkfsOptions.erofs = [
+      "-C65536"
+      "-Ededupe,fragments,ztailpacking"
+      "--MZ"
+    ];
   };
 
   # /usr is the read-only store.
