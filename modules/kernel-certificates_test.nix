@@ -2,7 +2,8 @@
 # trusts the certificates of the system's modules, an out-of-tree one among
 # them, and the ones in `boot.kernel.certificates`, given as a file and as a
 # derivation: its built-in keyring holds exactly those, and the modules load
-# with their signatures verified.
+# with their signatures verified. Also checks that the UKI carries a
+# compressed kernel, which on arm64 is the EFI_ZBOOT image.
 {
   name = "kernel-certificates";
 
@@ -37,8 +38,40 @@
     let
       inherit (nodes.machine.system) modulesTree;
       inherit (nodes.machine.boot.kernelPackages.kernel) modDirVersion;
+      uki = "${nodes.machine.system.build.uki}/${nodes.machine.system.boot.loader.ukiFile}";
+      # The magic of an EFI_ZBOOT image on arm64, and of a bzImage on x86, at
+      # 0x202 in its setup header.
+      compressed =
+        if nodes.machine.nixpkgs.hostPlatform.isAarch64 then
+          {
+            offset = 4;
+            magic = "zimg";
+          }
+        else
+          {
+            offset = 514;
+            magic = "HdrS";
+          };
     in
     ''
+      def pe_section(path, name):
+          with open(path, "rb") as f:
+              pe = f.read()
+          coff = int.from_bytes(pe[0x3C:0x40], "little") + 4
+          sections = int.from_bytes(pe[coff + 2 : coff + 4], "little")
+          table = coff + 20 + int.from_bytes(pe[coff + 16 : coff + 18], "little")
+          for i in range(sections):
+              header = pe[table + 40 * i : table + 40 * (i + 1)]
+              if header[:8].rstrip(b"\0") == name:
+                  size = int.from_bytes(header[16:20], "little")
+                  offset = int.from_bytes(header[20:24], "little")
+                  return pe[offset : offset + size]
+          raise Exception(f"{path} has no {name} section")
+
+      with subtest("The UKI carries a kernel that decompresses itself"):
+          linux = pe_section("${uki}", b".linux")
+          t.assertEqual(linux[${toString compressed.offset} : ${toString compressed.offset} + 4], b"${compressed.magic}")
+
       # modules.cer holds the DER encoded certificates one after the other.
       def count_certificates(path):
           with open(path, "rb") as f:

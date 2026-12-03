@@ -14,6 +14,12 @@
 # another image. Replacing that kernel isn't an option either: the modules the
 # image holds the certificates of are built against it, so they would change
 # with it.
+#
+# x86's bzImage decompresses itself, but arm64's Image doesn't, and makes up
+# most of the UKI. A kernel built with EFI_ZBOOT, as nixpkgs builds arm64
+# kernels, has a further target, vmlinuz.efi: an EFI application that
+# decompresses the kernel, a fraction of the size, which the UKI carries as is
+# since it is a valid PE image.
 {
   config,
   lib,
@@ -21,8 +27,17 @@
   ...
 }:
 let
-  kernel =
-    (config.boot.kernelPackages.rebuildImage { inherit (config.system) modulesTree; }).overrideAttrs
+  inherit (config.boot.kernelPackages) kernel;
+
+  zboot =
+    kernel.config.isYes "EFI_ZBOOT"
+    || ((kernel.configfile.structuredConfig or { }).EFI_ZBOOT.tristate or null) == "y";
+
+  image =
+    (config.boot.kernelPackages.rebuildImage {
+      inherit (config.system) modulesTree;
+      target = config.boot.kernel.imageTarget;
+    }).overrideAttrs
       (previousAttrs: {
         moduleCertificates = pkgs.runCommand "kernel-certificates" { } ''
           cat ${previousAttrs.moduleCertificates} ${
@@ -32,20 +47,41 @@ let
       });
 in
 {
-  options.boot.kernel.certificates = lib.mkOption {
-    type = lib.types.listOf lib.types.path;
-    default = [ ];
-    description = ''
-      DER encoded certificates to enroll, next to those of the system's kernel
-      modules, in the built-in keyring of the kernel in `system.build.uki`.
-      Only the UKI boots that kernel: boot loaders and direct boot take the
-      kernel from the system's toplevel, which stays
-      `boot.kernelPackages.kernel`, so the certificates have no effect there.
-    '';
+  options.boot.kernel = {
+    certificates = lib.mkOption {
+      type = lib.types.listOf lib.types.path;
+      default = [ ];
+      description = ''
+        DER encoded certificates to enroll, next to those of the system's kernel
+        modules, in the built-in keyring of the kernel in `system.build.uki`.
+        Only the UKI boots that kernel: boot loaders and direct boot take the
+        kernel from the system's toplevel, which stays
+        `boot.kernelPackages.kernel`, so the certificates have no effect there.
+      '';
+    };
+
+    imageTarget = lib.mkOption {
+      type = lib.types.str;
+      default = if zboot then "vmlinuz.efi" else kernel.target;
+      defaultText = lib.literalMD ''
+        `"vmlinuz.efi"` if the kernel is known to be built with `EFI_ZBOOT`,
+        `boot.kernelPackages.kernel.target` otherwise
+      '';
+      example = "Image";
+      description = ''
+        The make target of the kernel image in `system.build.uki`, the one
+        that carries `boot.kernel.certificates`. `vmlinuz.efi`, the target of
+        a kernel built with `EFI_ZBOOT`, decompresses itself and so is much
+        smaller than arm64's `Image`. `EFI_ZBOOT` is detected from the settings
+        a nixpkgs kernel was generated from, or from the configuration of a
+        `linuxManualConfig` kernel when that can be read; set this option for
+        a kernel it isn't detected for.
+      '';
+    };
   };
 
   config = {
-    system.build.kernelWithCertificates = "${kernel}/${config.system.boot.loader.kernelFile}";
+    system.build.kernelWithCertificates = "${image}/${config.boot.kernel.imageTarget}";
     boot.uki.settings.UKI.Linux = config.system.build.kernelWithCertificates;
   };
 }
