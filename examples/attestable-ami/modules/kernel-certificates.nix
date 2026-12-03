@@ -14,8 +14,19 @@
   ...
 }:
 let
+  # x86's bzImage decompresses itself. On arm64, Image doesn't, and the EFI
+  # application that does (EFI_ZBOOT) is a separate target.
+  target =
+    if pkgs.stdenv.hostPlatform.isAarch64 then
+      "vmlinuz.efi"
+    else
+      config.boot.kernelPackages.kernel.target;
+
   kernel =
-    (config.boot.kernelPackages.rebuildImage { inherit (config.system) modulesTree; }).overrideAttrs
+    (config.boot.kernelPackages.rebuildImage {
+      inherit (config.system) modulesTree;
+      inherit target;
+    }).overrideAttrs
       (previousAttrs: {
         moduleCertificates = pkgs.runCommand "kernel-certificates" { } ''
           cat ${previousAttrs.moduleCertificates} ${toString config.boot.kernel.certificates} > $out
@@ -33,7 +44,7 @@ in
   };
 
   config = {
-    system.build.kernelWithCertificates = "${kernel}/${config.system.boot.loader.kernelFile}";
+    system.build.kernelWithCertificates = "${kernel}/${target}";
     boot.uki.settings.UKI.Linux = config.system.build.kernelWithCertificates;
   };
 }
