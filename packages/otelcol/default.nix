@@ -12,7 +12,7 @@
 let
   name = "otelcol";
   inherit (opentelemetry-collector-builder) version;
-  stableVersion = "1.61.0";
+  stableVersion = "1.72.0";
 
   core = "go.opentelemetry.io/collector";
   contrib = "github.com/open-telemetry/opentelemetry-collector-contrib";
@@ -77,7 +77,7 @@ let
       mv _build $out
     '';
 
-    outputHash = "sha256-OMyErmueTds9q4QlXvOWqiIsETQ9mFKucvnpKHr+Ewg=";
+    outputHash = "sha256-q3NJs+MeBxHOTOThOyu0YfRVV6pGfJHvKWTKF5ApCTU=";
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
   };
@@ -86,7 +86,7 @@ buildGoModule {
   pname = name;
   inherit version src;
 
-  vendorHash = "sha256-WbJ6F0fD+8sCyJzvn+aZ/bxV4wA3ROp5ggL4zz8Vops=";
+  vendorHash = "sha256-R/S14PR2rgK4dWdY+1gn374KvJU5SNmfb1HdCAvak8Y=";
 
   nativeBuildInputs = [ installShellFiles ];
 
