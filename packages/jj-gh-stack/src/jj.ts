@@ -73,6 +73,13 @@ export function trackedBookmarks(remote: string): Set<string> {
   return new Set(names.split("\n").filter(Boolean));
 }
 
+/** Local bookmarks that track a bookmark on `remote` but point elsewhere than it does. */
+export function unsyncedBookmarks(remote: string): Set<string> {
+  const template = 'if(!remote && !synced, name ++ "\\n")';
+  const names = query("--quiet", "bookmark", "list", "--tracked", "--remote", remote, "-T", template);
+  return new Set(names.split("\n").filter(Boolean));
+}
+
 export function remoteUrl(remote: string): string {
   const line = query("git", "remote", "list")
     .split("\n")

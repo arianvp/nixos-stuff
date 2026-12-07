@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { connect } from "./github.ts";
-import { JjFailed } from "./jj.ts";
+import { JjFailed, unsyncedBookmarks } from "./jj.ts";
 import { merge } from "./merge.ts";
 import { DEFAULT_REV, resolve } from "./stack.ts";
 import { submit } from "./submit.ts";
@@ -41,6 +41,10 @@ try {
     });
   } else if (command === "merge") {
     const above = syncable(rev);
+    // GitHub rebases the PRs above the merged one, which diverges from any local rewrite it has not seen.
+    const unsynced = unsyncedBookmarks(remote);
+    const stale = new Set(above.flatMap((c) => c.bookmarks.filter((b) => unsynced.has(b))));
+    if (stale.size > 0) throw new Error(`not in sync with ${remote}, submit them first: ${[...stale].join(", ")}`);
     await merge(await connect(remote), resolve(rev));
     sync(above, remote);
   } else if (command === "sync") {
