@@ -25,11 +25,13 @@ const { positionals, values } = parseArgs({
   },
 });
 
-const [command, rev = DEFAULT_REV] = positionals;
+const [command, rev = DEFAULT_REV, ...extra] = positionals;
 const { remote } = values;
 
 try {
-  if (values.help || !command) {
+  if (extra.length > 0) {
+    throw new Error(`takes a single REV, got ${positionals.slice(1).join(" ")}; name the top of the stack\n\n${usage}`);
+  } else if (values.help || !command) {
     console.log(usage);
   } else if (command === "submit") {
     if (values.draft && values.ready) throw new Error("--draft and --ready are mutually exclusive");
