@@ -22,7 +22,9 @@
         default = attestable-ami;
         inherit (attestable-ami.passthru.config.system.build) pcrs;
         create-ami = pkgs.callPackage ./create-ami.nix { image = attestable-ami; };
-        predict-pcr12 = pkgs.callPackage ./predict-pcr12.nix { };
+        predict-pcr12 = pkgs.callPackage ./predict-pcr12.nix {
+          inherit (attestable-ami.passthru.config.system.build) pcrs;
+        };
       };
 
       checks.${system}.measured-boot = pkgs.testers.runNixOSTest {
