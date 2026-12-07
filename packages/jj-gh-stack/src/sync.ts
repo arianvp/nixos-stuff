@@ -19,8 +19,9 @@ export function sync(stack: Pick<Change, "changeId">[], remote: string): void {
   jj("git", "fetch", "--remote", remote);
   if (stack.length === 0) return;
   const left = `(${revset(stack)}) & mutable()`;
-  const divergent = `(${left}) & divergent()`;
-  if (changes(divergent).length > 0) jj("converge", "--no-interactive", "-r", divergent);
+  // converge refuses a revset with more than one divergent change, so go oldest first.
+  const divergent = new Set(changes(`(${left}) & divergent()`).map((c) => c.changeId));
+  for (const changeId of divergent) jj("converge", "--no-interactive", "-r", `change_id(${changeId})`);
   const behind = `roots(${left}) ~ trunk()+`;
   if (changes(behind).length > 0) jj("rebase", "-s", behind, "-d", "trunk()", "--skip-emptied");
   const tracked = trackedBookmarks(remote);
