@@ -25,6 +25,10 @@
         predict-pcr12 = pkgs.callPackage ./predict-pcr12.nix {
           inherit (attestable-ami.passthru.config.system.build) pcrs;
         };
+        e2e = pkgs.callPackage ./e2e.nix {
+          appliance = self.nixosConfigurations.appliance;
+          inherit (self.packages.${system}) predict-pcr12;
+        };
       };
 
       checks.${system}.measured-boot = pkgs.testers.runNixOSTest {
