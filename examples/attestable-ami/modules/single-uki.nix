@@ -9,6 +9,7 @@
 {
   config,
   lib,
+  options,
   pkgs,
   ...
 }:
@@ -25,4 +26,22 @@ in
       Format = "vfat";
     };
   };
+
+  # NixOS links the kernel and initrd into the system, and records them in its
+  # bootspec, for a bootloader installer to copy to /boot. The UKI carries both
+  # instead. nixos-init still reads the bootspec, which must name a kernel: the
+  # UKI, where the firmware finds it.
+  # TODO: talk to the NixOS folks about an option that keeps the boot files out
+  # of the system, and about the kernel's device trees in an output of their
+  # own.
+  system.systemBuilderCommands = lib.mkAfter ''
+    rm $out/kernel $out/initrd
+  '';
+  boot.bootspec.writer = lib.mkForce ''
+    ${options.boot.bootspec.writer.default}
+    ${lib.getExe pkgs.buildPackages.jq} --sort-keys --arg kernel ${lib.escapeShellArg config.image.repart.verityStore.ukiPath} \
+      '."org.nixos.bootspec.v1" |= (.kernel = $kernel | del(.initrd))' \
+      $out/boot.json > boot.json
+    mv boot.json $out/boot.json
+  '';
 }
