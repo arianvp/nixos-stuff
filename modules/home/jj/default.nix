@@ -5,7 +5,7 @@
     ./watchman.nix
     ./nix.nix
     ./go.nix
-    ./claude-code.nix
+    ./claude-code
     ./git-meta.nix
     ./ampex210.nix
   ];
