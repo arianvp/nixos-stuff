@@ -143,10 +143,6 @@
 
   ''}";
 
-  environment.systemPackages = [
-    pkgs.kitty.terminfo
-  ];
-
   # TODO: Do we need this?
   programs.zsh.enable = true;
 
