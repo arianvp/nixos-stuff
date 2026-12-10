@@ -10,7 +10,8 @@ let
   altra = self.nixosConfigurations.altra;
   toplevel = altra.config.system.build.toplevel;
   audience = "OPKSSH-NIXBOT:altra";
-  knownHosts = pkgs.writeText "altra-known-hosts" "altra.nixos.sh ${builtins.readFile ./hosts/altra/ssh_host_ed25519_key.pub}";
+  host = "altra-47d5-2c15.bunny-minnow.ts.net";
+  knownHosts = pkgs.writeText "altra-known-hosts" "${host} ${builtins.readFile ./hosts/altra/ssh_host_ed25519_key.pub}";
 in
 {
   # nixbot runs on altra, so this ssh-es to itself. switch-to-configuration runs in
@@ -25,7 +26,7 @@ in
     effectScript = ''
       export HOME=$PWD OPKSSH_NIXBOT_AUDIENCE=${audience}
       opkssh login nixbot --private-key-file $HOME/id_ecdsa
-      ssh -i $HOME/id_ecdsa -o UserKnownHostsFile=${knownHosts} -o StrictHostKeyChecking=yes root@altra.nixos.sh \
+      ssh -i $HOME/id_ecdsa -o UserKnownHostsFile=${knownHosts} -o StrictHostKeyChecking=yes root@${host} \
         "nix-env -p /nix/var/nix/profiles/system --set ${toplevel} &&
          systemd-run --wait --collect --unit=nixbot-deploy ${toplevel}/bin/switch-to-configuration switch"
     '';
