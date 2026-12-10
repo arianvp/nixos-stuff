@@ -35,8 +35,6 @@
     config =
       { pkgs, config, ... }:
       {
-        # nix.package = pkgs.lixPackageSets.latest.lix;
-
         /*
           systemd.services.rosettad =
           let
