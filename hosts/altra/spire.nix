@@ -4,6 +4,14 @@
   pkgs,
   ...
 }:
+let
+  # altra has no working public route, so agents reach the server over
+  # Tailscale, which also serves the bundle endpoint with a WebPKI certificate.
+  tailscaleName = "altra-47d5-2c15.bunny-minnow.ts.net";
+  bundlePort = 8443;
+  bundleLocalPort = 8444;
+  tailscale = lib.getExe config.services.tailscale.package;
+in
 {
   imports = [
     ../../modules/spire/controller-manager.nix
@@ -13,9 +21,9 @@
     enable = true;
     settings = {
       agent = {
-        trust_bundle_url = "https://spire-server.nixos.sh";
+        trust_bundle_url = "https://${tailscaleName}:${toString bundlePort}";
         trust_bundle_format = "spiffe";
-        server_address = "spire-server.nixos.sh";
+        server_address = tailscaleName;
         rebootstrap_mode = "auto";
         rebootstrap_delay = "2m";
         trust_domain = "nixos.sh";
@@ -57,10 +65,26 @@
     };
   };
 
-  systemd.services.spire-server.serviceConfig = {
-    AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
-    CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
+  # tailscaled terminates TLS with the node's own certificate and renews it.
+  systemd.services.spire-bundle-tailscale-serve = {
+    description = "Serve the SPIRE bundle endpoint over Tailscale";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "tailscaled.service" ];
+    wants = [ "tailscaled.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStartPre = "${tailscale} wait";
+      ExecStart = "${tailscale} serve --bg --https=${toString bundlePort} https+insecure://[::1]:${toString bundleLocalPort}";
+      ExecStop = "${tailscale} serve --https=${toString bundlePort} off";
+      Restart = "on-failure";
+      RestartSec = 5;
+    };
   };
+
+  networking.firewall.interfaces.${config.services.tailscale.interfaceName}.allowedTCPPorts = [
+    config.services.spire.server.settings.server.bind_port
+  ];
 
   services.spire.server = {
     enable = true;
@@ -70,13 +94,9 @@
         log_level = "debug";
         federation = {
           bundle_endpoint = {
-            address = "0.0.0.0";
-            port = 443;
-            acme = {
-              domain_name = "spire-server.nixos.sh";
-              email = "arian.vanputten@gmail.com";
-              tos_accepted = true;
-            };
+            address = "::1";
+            port = bundleLocalPort;
+            profile.https_spiffe = { };
           };
         };
       };
