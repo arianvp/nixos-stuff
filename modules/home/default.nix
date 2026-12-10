@@ -53,6 +53,19 @@
 
     programs.gh.enable = true;
 
+    programs.ssh = {
+      enable = true;
+      enableDefaultConfig = false;
+      settings = {
+        "*".AddKeysToAgent = "yes";
+        altra = {
+          ControlPath = "~/.ssh/controlmasters/%r@%h:%p";
+          ControlMaster = "auto";
+          ControlPersist = "10m";
+        };
+      };
+    };
+
     home.packages = with pkgs; [
       ripgrep
       binutils
