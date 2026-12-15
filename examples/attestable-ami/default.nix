@@ -36,6 +36,7 @@ in
     attestable-ami-create-ami = pkgs.callPackage ./create-ami.nix { image = attestable-ami; };
     attestable-ami-predict-pcr12 = predict-pcr12;
     attestable-ami-e2e = pkgs.callPackage ./e2e.nix { inherit appliance; };
+    attestable-ami-boot-benchmark = pkgs.callPackage ./boot-benchmark.nix { inherit appliance; };
   };
 
   checks = {
