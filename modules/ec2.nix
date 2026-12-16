@@ -7,6 +7,10 @@
   boot.kernelParams = [
     # `aws ec2 get-console-output` reads the first serial port.
     "console=ttyS0,115200n8"
+    # Nothing answers PID 1 when it asks the serial console for its size, and
+    # it waits for the answer before it does anything else.
+    "systemd.tty.rows.console=24"
+    "systemd.tty.columns.console=80"
     # EBS volumes are NVMe devices whose I/O can stall for longer than the
     # kernel's default 30 seconds, after which it fails the I/O.
     # https://docs.aws.amazon.com/ebs/latest/userguide/nvme-ebs-volumes.html#timeout-nvme-ebs-volumes
