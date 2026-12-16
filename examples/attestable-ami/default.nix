@@ -1,5 +1,5 @@
 # The appliance for the platform of `pkgs`, the packages that build, upload and
-# check it, and its test.
+# check it, and its tests: ./test.nix, and one for each protection in ./tests.
 { pkgs, nixosSystem }:
 let
   inherit (pkgs) lib;
@@ -21,6 +21,7 @@ let
       imports = [ file ];
       _module.args.appliance = appliance;
     };
+  tests = lib.filterAttrs (name: _: name != "lib.nix") (builtins.readDir ./tests);
 in
 {
   inherit appliance;
@@ -33,5 +34,8 @@ in
 
   checks = {
     attestable-ami-measured-boot = test ./test.nix;
-  };
+  }
+  // lib.mapAttrs' (
+    name: _: lib.nameValuePair "attestable-ami-${lib.removeSuffix ".nix" name}" (test ./tests/${name})
+  ) tests;
 }
