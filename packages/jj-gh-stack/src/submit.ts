@@ -1,4 +1,4 @@
-import { type PullRequest, type Repo, findPullRequest, findStack } from "./github.ts";
+import { type PullRequest, type Repo, type Stack, findPullRequest, findStack } from "./github.ts";
 import { descriptions, jj } from "./jj.ts";
 import type { Entry } from "./stack.ts";
 
@@ -45,17 +45,26 @@ export async function submit(gh: Repo, stack: Entry[], { remote, dryRun, forceDe
 
   const bases = stack.map((_, i) => (i === 0 ? gh.defaultBranch : stack[i - 1].branch));
   const prs: (PullRequest | undefined)[] = await Promise.all(stack.map((c) => findPullRequest(gh, c.branch)));
-  const known = prs.find((pr) => pr !== undefined);
-  let ghStack = known && (await findStack(gh, known.number));
+  // Any of the PRs may still sit in a GitHub stack of an earlier submit, not only the first.
+  const ghStacks = new Map<number, Stack>();
+  for (const pr of prs) {
+    if (!pr || [...ghStacks.values()].some((s) => s.open.includes(pr.number))) continue;
+    const found = await findStack(gh, pr.number);
+    if (found) ghStacks.set(found.number, found);
+  }
 
   // A stack survives only if its open PRs sit at the same positions as in ours.
-  if (ghStack && !ghStack.open.every((n, i) => i >= stack.length || prs[i]?.number === n)) {
-    const { number } = ghStack;
+  let ghStack: Stack | undefined;
+  for (const candidate of ghStacks.values()) {
+    if (candidate.open.every((n, i) => i >= stack.length || prs[i]?.number === n)) {
+      ghStack = candidate;
+      continue;
+    }
+    const { number } = candidate;
     await act(`dissolve stack ${number}, which is in a different order`, async () => {
       await octokit.request("POST /repos/{owner}/{repo}/stacks/{stack_number}/unstack", { owner, repo, stack_number: number });
       return `dissolved stack ${number}, which was in a different order`;
     });
-    ghStack = undefined;
   }
 
   for (const [i, pr] of prs.entries()) {
