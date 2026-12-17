@@ -3,36 +3,42 @@
 # are the ones `system.build.pcrs` predicts once the initrd has measured the
 # os-separator. The firmware leaves PCR 12 alone, so it holds just that event.
 # With ./measured-boot.nix, PCR 11 is checked too, once systemd measured the
-# "ready" boot phase.
+# "ready" boot phase. Secure Boot is on with the variables of ./secure-boot.nix,
+# which PCR 7 covers.
 { lib, ... }:
 {
   name = "nitrotpm";
 
   globalTimeout = 300;
 
-  nodes.machine = {
-    image.modules.single-uki.imports = [
-      ./single-uki.nix
-      ./measured-boot.nix
-      ./nitrotpm.nix
-    ];
+  nodes.machine =
+    { config, ... }:
+    {
+      image.modules.single-uki.imports = [
+        ./single-uki.nix
+        ./measured-boot.nix
+        ./secure-boot.nix
+        ./nitrotpm.nix
+      ];
 
-    system.image.id = "nitrotpm";
+      system.image.id = "nitrotpm";
 
-    boot.loader.grub.enable = false;
+      boot.loader.grub.enable = false;
 
-    virtualisation = {
-      directBoot.enable = false;
-      useEFIBoot = true;
-      tpm.enable = true;
-      mountHostNixStore = false;
-      fileSystems = lib.mkVMOverride { };
+      virtualisation = {
+        directBoot.enable = false;
+        useEFIBoot = true;
+        efi.variables =
+          config.system.build.images.single-uki.passthru.config.system.build.ovmfSecureBootVariables;
+        tpm.enable = true;
+        mountHostNixStore = false;
+        fileSystems = lib.mkVMOverride { };
+      };
+      fileSystems."/" = {
+        fsType = "tmpfs";
+        options = [ "mode=0755" ];
+      };
     };
-    fileSystems."/" = {
-      fsType = "tmpfs";
-      options = [ "mode=0755" ];
-    };
-  };
 
   testScript =
     { nodes, ... }:
