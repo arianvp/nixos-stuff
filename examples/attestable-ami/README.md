@@ -13,6 +13,9 @@ thing and has a VM test of its own next to it:
   as erofs under dm-verity (`verity-store.nix`), and an ESP with a single UKI
   whose command line pins the store's root hash. The firmware measures the UKI
   into PCR4, so PCR4 commits to the entire system.
+- `measured-boot.nix`, in the same image variant: systemd measures the boot
+  phases into PCR11, after the UKI's sections, and `system.build.pcr11`
+  predicts PCR11 once the system reached `ready`.
 - `module-signing.nix`, `lockdown.nix` and `ipe.nix`: a kernel that only loads
   the system's own modules, that not even root can modify or read, and that
   only runs code from the initramfs and the verified store.
@@ -25,6 +28,8 @@ thing and has a VM test of its own next to it:
   once the initrd has sealed PCR4, PCR7 and PCR12 with the `os-separator`, and
   `system.build.predict-pcr12`, the PCR12 that a given user data file results
   in.
+  It includes PCR11, so KMS only releases secrets once the system reached
+  `ready`, and `kms-decrypt` waits for that.
 - `kms-decrypt` and `tls-identity.nix`: decrypt secrets, and a TLS key that
   nginx serves with, that KMS only releases to an instance with those PCRs.
 - `nitro-sandbox`: launches the Nitro Sandbox of `sandbox.nix`, which

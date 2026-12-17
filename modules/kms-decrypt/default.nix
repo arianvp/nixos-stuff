@@ -94,6 +94,9 @@ in
           "tpm2.target"
           # Imports credentials from the instance's user data into /run/credstore.
           "systemd-imds-import.service"
+          # A policy that binds PCR 11 only holds once the "ready" boot phase is
+          # measured.
+          "systemd-pcrphase.service"
         ];
         serviceConfig = {
           Type = "oneshot";

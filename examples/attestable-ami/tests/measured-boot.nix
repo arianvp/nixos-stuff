@@ -86,7 +86,7 @@ in
       boot(machine, "${t.path image}")
       boot(tls, "${t.path tlsImage}")
 
-      for index in (4, 7, 12):
+      for index in (4, 7, 11, 12):
           with subtest(f"PCR{index} matches the prediction"):
               measured = pcr(machine, index)
               predicted = expected[f"PCR{index}"].lower()
