@@ -14,6 +14,9 @@
 # With ./measured-boot.nix in the same image variant, the prediction includes
 # PCR 11 as of the "ready" boot phase.
 #
+# With ./secure-boot.nix in the same image variant, PCR 7 is predicted for its
+# Secure Boot variables.
+#
 # Add it to the image variant whose firmware boots the UKI, such as
 # ./single-uki.nix, as the command line of that UKI pins the store of that
 # image.
@@ -32,6 +35,9 @@ let
         url = "https://github.com/aws/NitroTPM-Tools/commit/2d68a7f10f2b00f002d7ad66a8360585970f0368.patch";
         hash = "sha256-qPfJKnU3c2/B/yY2/nnR6oA27LshvXZPnVCfAeHj7WY=";
       })
+      # EDK2 also measures a db entry that allowed an image by its hash into
+      # PCR 7, not just one that allowed it by a certificate.
+      ./nitro-tpm-pcr-compute-db-digests.patch
     ];
   });
 in
@@ -56,7 +62,16 @@ in
       (
         ''
           nitro-tpm-pcr-compute --image ${config.system.build.uki}/${config.system.boot.loader.ukiFile} \
-            --systemd-pcrosseparator > $out
+            --systemd-pcrosseparator \
+            ${
+              lib.optionalString (config.system.build ? secureBoot) (
+                let
+                  inherit (config.system.build) secureBoot;
+                in
+                "--PK ${secureBoot}/PK.esl --db ${secureBoot}/db.esl --dbx ${secureBoot}/dbx.esl"
+              )
+            } \
+            > $out
         ''
         + lib.optionalString (config.system.build ? pcr11) ''
           jq --slurpfile pcr11 ${config.system.build.pcr11} \
