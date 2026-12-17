@@ -2,6 +2,8 @@
 # checks that the PCRs of the SHA-384 bank, which is the bank NitroTPM uses,
 # are the ones `system.build.pcrs` predicts once the initrd has measured the
 # os-separator. The firmware leaves PCR 12 alone, so it holds just that event.
+# With ./measured-boot.nix, PCR 11 is checked too, once systemd measured the
+# "ready" boot phase.
 { lib, ... }:
 {
   name = "nitrotpm";
@@ -11,6 +13,7 @@
   nodes.machine = {
     image.modules.single-uki.imports = [
       ./single-uki.nix
+      ./measured-boot.nix
       ./nitrotpm.nix
     ];
 
@@ -46,6 +49,7 @@
       with open("${image.passthru.config.system.build.pcrs}") as f:
           expected = json.load(f)["Measurements"]
       t.assertEqual(expected.pop("HashAlgorithm"), "SHA384")
+      t.assertIn("PCR11", expected)
 
       with subtest("PCR12 holds the os-separator"):
           t.assertEqual(
@@ -62,6 +66,7 @@
       os.environ["NIX_DISK_IMAGE"] = disk.name
       machine.start()
       machine.wait_for_unit("multi-user.target", timeout=90)
+      machine.wait_for_unit("systemd-pcrphase.service", timeout=30)
 
       for name, digest in expected.items():
           with subtest(f"{name} matches the prediction"):
