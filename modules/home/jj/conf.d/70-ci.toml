@@ -1,0 +1,91 @@
+# Marks each commit with its CI result on GitHub. jj templates cannot query
+# GitHub, so `jj stack ci` (and submit, merge and sync) store the results in the
+# repo config as strings of commit and change IDs. These empty ones cover the
+# other repos.
+[template-aliases]
+ci_success = '""'
+ci_failure = '""'
+ci_pending = '""'
+ci_success_mark = '"●"'
+ci_failure_mark = '"✗"'
+ci_pending_mark = '"◌"'
+'ci_state(id)' = '''
+stringify(coalesce(
+  if(ci_success.contains(id), "ci_success"),
+  if(ci_failure.contains(id), "ci_failure"),
+  if(ci_pending.contains(id), "ci_pending"),
+))
+'''
+# A change rewritten since it was pushed gets, dimmed, the result of the
+# version that was pushed.
+'ci_labels(commit)' = '''
+stringify(coalesce(
+  ci_state(commit.commit_id()),
+  if(ci_state(commit.change_id()), "ci_stale " ++ ci_state(commit.change_id())),
+))
+'''
+'ci_mark(commit)' = '''
+label(ci_labels(commit), coalesce(
+  if(ci_labels(commit).contains("ci_success"), ci_success_mark),
+  if(ci_labels(commit).contains("ci_failure"), ci_failure_mark),
+  if(ci_labels(commit).contains("ci_pending"), ci_pending_mark),
+))
+'''
+# The builtin definition, with the mark in front. It follows the commit ID in
+# jj's log, oneline and status templates.
+'format_commit_labels(commit)' = '''
+separate(" ",
+  ci_mark(commit),
+  coalesce(
+    if(commit.hidden(), label("hidden", "(hidden)")),
+    if(commit.divergent(), label("divergent", "(divergent)")),
+  ),
+  if(commit.conflict(), label("conflict", "(conflict)")),
+)
+'''
+# The builtin graph nodes, coloured by the CI result. The shape keeps meaning
+# what it means in jj, which also says it with the colour this replaces. The
+# CI label has to be the innermost one to take precedence over jj's.
+'ci_log_node(glyph)' = '''
+coalesce(
+  if(!self, label("elided", "~")),
+  label(
+    separate(" ",
+      if(current_working_copy, "working_copy"),
+      if(immutable, "immutable", "mutable"),
+      if(conflict, "conflicted"),
+    ),
+    label(ci_labels(self), glyph),
+  )
+)
+'''
+builtin_log_node = '''
+ci_log_node(coalesce(
+  if(current_working_copy, "@"),
+  if(immutable, "◆"),
+  if(conflict, "×"),
+  "○",
+))
+'''
+builtin_log_node_ascii = '''
+ci_log_node(coalesce(
+  if(current_working_copy, "@"),
+  if(immutable, "+"),
+  if(conflict, "x"),
+  "o",
+))
+'''
+
+[colors]
+ci_success = "green"
+ci_failure = "red"
+ci_pending = "yellow"
+ci_stale = { dim = true }
+
+# The Ampex 210 has no Unicode.
+[[--scope]]
+--when.environments = ["TERM=ampex210"]
+[--scope.template-aliases]
+ci_success_mark = '"+"'
+ci_failure_mark = '"x"'
+ci_pending_mark = '"?"'
