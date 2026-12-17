@@ -3,7 +3,19 @@ import { revset } from "./stack.ts";
 
 /** The user's mutable changes from trunk up to `rev`, plus everything stacked on top of them. */
 export function syncable(rev: string): Change[] {
-  return changes(`((trunk()..(${rev}))::) & mine() & mutable()`);
+  return changes(`((trunk()..(${allVersions(rev)}))::) & mine() & mutable()`);
+}
+
+/**
+ * Turns a change ID into a revset for every commit of that change. jj refuses a bare
+ * change ID once the change is divergent, and a divergent change is what sync fixes.
+ * A bookmark or tag of the same name still wins, as it does in jj.
+ */
+function allVersions(rev: string): string {
+  if (!/^[k-z]+$/.test(rev)) return rev;
+  const name = JSON.stringify(rev);
+  if (changes(`bookmarks(exact:${name}) | tags(exact:${name})`).length > 0) return rev;
+  return `change_id(${rev})`;
 }
 
 /**

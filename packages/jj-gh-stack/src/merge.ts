@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Repo, findPullRequest } from "./github.ts";
+import { type Repo, findPullRequest, findStack } from "./github.ts";
 import type { Entry } from "./stack.ts";
 
 /**
@@ -43,11 +43,54 @@ export async function merge(gh: Repo, stack: Entry[]): Promise<void> {
   if (result.status === "failed") throw new Error(`GitHub could not merge #${pull_number}: ${result.details?.message}`);
 
   if (result.status === "enqueued") console.log(`#${pull_number} is in the merge queue`);
+  let mergeCommit: string;
   for (;;) {
     const { data } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", { owner, repo, pull_number });
-    if (data.merged) break;
+    if (data.merged && data.merge_commit_sha) {
+      mergeCommit = data.merge_commit_sha;
+      break;
+    }
     if (data.state === "closed") throw new Error(`#${pull_number} was closed without merging`);
     await sleep(5000);
   }
   console.log(`merged #${pull_number}`);
+  await waitForRestack(gh, pull_number, mergeCommit);
+}
+
+/**
+ * Waits until GitHub has rebased the PRs left in the merged PR's stack onto the merge,
+ * which it does a few seconds after merging. Syncing before then pushes over branches
+ * that GitHub is about to rewrite, and the push fails.
+ */
+async function waitForRestack(gh: Repo, merged: number, mergeCommit: string): Promise<void> {
+  const { octokit, owner, repo } = gh;
+  let waiting = (await findStack(gh, merged))?.open ?? [];
+  if (waiting.length === 0) return;
+  console.log(`waiting for GitHub to restack ${waiting.map((n) => `#${n}`).join(", ")}`);
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    const restacked = await Promise.all(
+      waiting.map(async (pull_number) => {
+        const { data: pr } = await octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+          owner,
+          repo,
+          pull_number,
+        });
+        if (pr.state !== "open") return true;
+        const { data } = await octokit.request("GET /repos/{owner}/{repo}/compare/{basehead}", {
+          owner,
+          repo,
+          basehead: `${mergeCommit}...${pr.head.sha}`,
+        });
+        return data.status === "ahead" || data.status === "identical";
+      }),
+    );
+    waiting = waiting.filter((_, i) => !restacked[i]);
+    if (waiting.length === 0) return;
+    if (Date.now() > deadline) {
+      console.warn(`GitHub has not restacked ${waiting.map((n) => `#${n}`).join(", ")}; syncing anyway`);
+      return;
+    }
+    await sleep(2000);
+  }
 }
