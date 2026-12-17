@@ -18,6 +18,7 @@
 
   image.modules.attestable-ami.imports = [
     ../../modules/single-uki.nix
+    ../../modules/secure-boot.nix
     ../../modules/ipe.nix
     ../../modules/measured-boot.nix
     ../../modules/nitrotpm.nix

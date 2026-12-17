@@ -11,14 +11,17 @@ rec {
   path = image: "${image}/${image.passthru.filePath}";
 
   # The nodes only provide the QEMU invocation; they boot an image's UKI from
-  # the disk rather than a system of their own.
+  # the disk rather than a system of their own, with the image's Secure Boot
+  # variables, which only allow that UKI.
   node =
+    image:
     { lib, ... }:
     {
       virtualisation = {
         directBoot.enable = false;
         mountHostNixStore = false;
         useEFIBoot = true;
+        efi.variables = image.passthru.config.system.build.ovmfSecureBootVariables;
         tpm.enable = true;
         # Only the test network, where the IMDS is.
         qemu.networkingOptions = lib.mkForce [ ];

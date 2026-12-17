@@ -35,6 +35,7 @@ ALIAS = "@alias@"
 IMAGE = "@image@"
 PCRS = "@pcrs@"
 PREDICT_PCR12 = "@predict_pcr12@"
+UEFI_DATA = "@uefi_data@"
 ARCHITECTURE = "@architecture@"
 
 
@@ -362,7 +363,9 @@ def main(cleanup):
     )
 
     snapshot = upload(cleanup, IMAGE)
-    ami = register(cleanup, "image", snapshot, BootMode="uefi", TpmSupport="v2.0")
+    with open(UEFI_DATA) as f:
+        uefi_data = f.read().strip()
+    ami = register(cleanup, "image", snapshot, BootMode="uefi", TpmSupport="v2.0", UefiData=uefi_data)
     run = {"IamInstanceProfile": {"Name": RUN}, "EnclaveOptions": {"Enabled": True}}
 
     log("launching the image with the user data, and with other user data")
