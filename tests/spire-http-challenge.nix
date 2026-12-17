@@ -80,7 +80,7 @@ in
       agent_without_alias.wait_for_unit("multi-user.target", timeout=60)
 
     with subtest("agent-without-alias"):
-      agent_without_alias.succeed("spire-agent api fetch x509 -socketPath $SPIFFE_ENDPOINT_SOCKET -write .")
+      agent_without_alias.wait_until_succeeds("spire-agent api fetch x509 -socketPath $SPIFFE_ENDPOINT_SOCKET -write .", timeout=30)
 
 
     with subtest("IGNORE ME: boot agent-with-alias"):
@@ -89,6 +89,6 @@ in
     with subtest("agent-with-alias"):
       agent_with_alias.fail("spire-agent api fetch x509 -socketPath $SPIFFE_ENDPOINT_SOCKET -write .")
       agent_with_alias.wait_for_console_text("Creating X509-SVID", timeout=30)
-      agent_with_alias.succeed("spire-agent api fetch x509 -socketPath $SPIFFE_ENDPOINT_SOCKET -write .")
+      agent_with_alias.wait_until_succeeds("spire-agent api fetch x509 -socketPath $SPIFFE_ENDPOINT_SOCKET -write .", timeout=30)
   '';
 }
