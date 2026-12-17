@@ -1,6 +1,11 @@
 pkgs:
 let
-  pkgs' = pkgs.extend (import ./overlays/spire.nix);
+  pkgs' = pkgs.extend (
+    pkgs.lib.composeManyExtensions [
+      (import ./overlays/spire.nix)
+      (import ./overlays/vm-tests.nix)
+    ]
+  );
   inherit (pkgs) lib;
 
   runTest =
@@ -68,5 +73,6 @@ in
   spire-openbao = runTest ./tests/spire-openbao.nix;
   spire-http-challenge = runTest ./tests/spire-http-challenge.nix;
   bootloader = runTest ./modules/bootloader/test.nix;
+  ovmf-tpm = runTest ./tests/ovmf-tpm.nix;
 }
 // discoveredChecks
