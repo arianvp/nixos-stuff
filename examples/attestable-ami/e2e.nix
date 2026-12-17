@@ -18,7 +18,7 @@ let
     (appliance.extendModules {
       modules = [ { services.kms-decrypt.keyId = lib.mkForce alias; } ];
     }).config.system.build.images.attestable-ami;
-  inherit (image.passthru.config.system.build) pcrs predict-pcr12;
+  inherit (image.passthru.config.system.build) pcrs predict-pcr12 secureBoot;
 
   inherit (appliance.config.nixpkgs) hostPlatform;
   # Enclaves need at least 4 vCPUs.
@@ -41,6 +41,7 @@ writers.writePython3Bin "e2e"
         "@image@"
         "@pcrs@"
         "@predict_pcr12@"
+        "@uefi_data@"
         "@architecture@"
         "@instance_type@"
       ]
@@ -49,6 +50,7 @@ writers.writePython3Bin "e2e"
         "${image}/${image.passthru.filePath}"
         "${pcrs}"
         "${predict-pcr12}/bin/predict-pcr12"
+        "${secureBoot}/uefi-data.aws"
         hostPlatform.linuxArch
         instanceType
       ]

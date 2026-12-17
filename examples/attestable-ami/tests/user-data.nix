@@ -34,7 +34,7 @@ in
 
   nodes = {
     imds = t.imds otherUserData;
-    machine = t.node;
+    machine = t.node image;
   };
 
   testScript =

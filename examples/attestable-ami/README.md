@@ -16,6 +16,10 @@ thing and has a VM test of its own next to it:
 - `measured-boot.nix`, in the same image variant: systemd measures the boot
   phases into PCR11, after the UKI's sections, and `system.build.pcr11`
   predicts PCR11 once the system reached `ready`.
+- `secure-boot.nix`, in the same image variant: Secure Boot without a signing
+  key. db holds the UKI's Authenticode hash, so the firmware boots exactly
+  this UKI, and the platform key is a certificate nobody has the private key
+  of, so nobody can change db. PCR7 commits to those variables.
 - `module-signing.nix`, `lockdown.nix` and `ipe.nix`: a kernel that only loads
   the system's own modules, that not even root can modify or read, and that
   only runs code from the initramfs and the verified store.
@@ -44,7 +48,7 @@ What remains here is specific to the example:
 - `kms-key-arn.txt`: the KMS key the secrets are encrypted with.
 - `sandbox.nix`: the sandbox, see below.
 - `create-ami.nix`: uploads the image with coldsnap and registers it with
-  NitroTPM support.
+  NitroTPM support and the Secure Boot variables.
 
 The modules' tests check each feature on its own. The example's tests in
 `tests/` check the appliance as a whole, booting the image byte for byte as it
@@ -123,12 +127,14 @@ build input instead, which means the key comes first:
    in `/run/kms-decrypt/example`, from where services load it with
    `LoadCredential=`.
 
-PCR12 must be bound: with Secure Boot off, systemd-stub accepts a command line
-from the boot entry and measures it into PCR12
+PCR7 must be bound: with Secure Boot off, systemd-stub accepts a command line
+from the boot entry
 ([GHSA-xrv8-2pf5-f3q7](https://github.com/aws/nitrotpm-attestation-samples/security/advisories/GHSA-xrv8-2pf5-f3q7)),
-and systemd measures the user data into it before importing credentials from
-it. Binding PCR12 therefore binds the exact user data as well, and changing
-the user data means updating the policy.
+and only PCR7 shows that Secure Boot is on with this image's variables.
+
+PCR12 must be bound too: systemd measures the user data into it before
+importing credentials from it. Binding PCR12 therefore binds the exact user
+data as well, and changing the user data means updating the policy.
 
 ## A TLS identity only the image holds
 

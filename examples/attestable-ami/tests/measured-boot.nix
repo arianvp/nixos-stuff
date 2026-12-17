@@ -63,8 +63,8 @@ in
           lib.fixedWidthString 2 "0" (lib.toHexString nodes.tls.virtualisation.test.nodeNumber)
         },192.168.1.10";
       };
-    machine = t.node;
-    tls = t.node;
+    machine = t.node image;
+    tls = t.node tlsImage;
   };
 
   testScript =
