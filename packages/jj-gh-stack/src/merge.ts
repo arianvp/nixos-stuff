@@ -14,6 +14,16 @@ export async function merge(gh: Repo, stack: Entry[]): Promise<void> {
   if (!pr) throw new Error(`${top.branch} has no open PR; run submit first`);
   if (pr.headSha !== top.commitId) throw new Error(`#${pr.number} is not at ${top.commitId.slice(0, 12)}; run submit first`);
 
+  // GitHub only merges the PRs below along with this one if they share its GitHub stack.
+  // Otherwise it merges this PR into its base branch, which is another PR's branch.
+  if (stack.length > 1) {
+    const wanted = [...(await Promise.all(stack.slice(0, -1).map((c) => findPullRequest(gh, c.branch)))), pr];
+    const ghStack = await findStack(gh, pr.number);
+    if (!ghStack || wanted.some((p, i) => p?.number !== ghStack.open[i])) {
+      throw new Error(`#${pr.number} is not stacked on GitHub on top of the PRs below it, so GitHub would merge it into ${pr.base}; run submit first`);
+    }
+  }
+
   const pull_number = pr.number;
   const response = await octokit
     .request("PUT /repos/{owner}/{repo}/pulls/{pull_number}/merge-async", {
