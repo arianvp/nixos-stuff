@@ -74,5 +74,6 @@ in
   spire-http-challenge = runTest ./tests/spire-http-challenge.nix;
   bootloader = runTest ./modules/bootloader/test.nix;
   ovmf-tpm = runTest ./tests/ovmf-tpm.nix;
+  qemu-lost-wakeup = runTest ./tests/qemu-lost-wakeup.nix;
 }
 // discoveredChecks

@@ -1,0 +1,67 @@
+Subject: [PATCH] fdmon-io_uring: submit re-armed polls when aio_poll() returns
+
+process_cq_ring() re-arms the one-shot IORING_OP_POLL_ADD of every
+AioHandler that became ready, but only queues the sqe. With the glib
+event loop, the main loop thread submits queued sqes in
+gsource_prepare() before it sleeps in ppoll() on the ring fd.
+
+Threads holding the BQL can also run aio_poll() on the main loop's
+AioContext, for instance a vCPU thread that writes to a pflash device
+and waits for the block layer. If such a thread consumes a CQE while
+the main loop thread sleeps in ppoll(), the main loop thread wakes up
+to an empty CQ ring and goes back to sleep, and the re-armed poll stays
+queued in the SQ ring where the kernel cannot see it. When the fd is
+the AioContext's notifier, every later aio_notify() is lost: bottom
+halves, thread pool completions and timers are not run until an
+unrelated fd wakes the main loop, which may be never.
+
+This hangs UEFI guests with a TPM: OVMF writes a variable, the vCPU
+thread's aio_poll() takes the notifier's CQE, and the completion of the
+next TPM command, which runs in the thread pool, never reaches the
+guest, which polls the TPM's status register forever.
+
+Submit the queued sqes before fdmon_io_uring_wait() returns on the main
+loop's AioContext. IOThreads don't need this: only their own thread
+polls their AioContext, and the next fdmon_io_uring_wait() submits.
+
+Fixes: ded29e64c6f3 ("aio-posix: integrate fdmon into glib event loop")
+---
+--- a/util/fdmon-io_uring.c
++++ b/util/fdmon-io_uring.c
+@@ -47,6 +47,7 @@
+ #include <poll.h>
+ #include "qapi/error.h"
+ #include "qemu/defer-call.h"
++#include "qemu/main-loop.h"
+ #include "qemu/rcu_queue.h"
+ #include "aio-posix.h"
+ #include "trace.h"
+@@ -430,7 +431,27 @@
+ 
+     assert(ret >= 0);
+ 
+-    return process_cq_ring(ctx, ready_list);
++    ret = process_cq_ring(ctx, ready_list);
++
++    /*
++     * process_cq_ring() re-arms the one-shot IORING_OP_POLL_ADD of every
++     * AioHandler that became ready, but only queues the sqes.  The glib main
++     * loop submits queued sqes in gsource_prepare(), before it sleeps in
++     * ppoll() on the ring fd.  Threads holding the BQL can run aio_poll() on
++     * the main loop's AioContext while the main loop thread already sleeps
++     * there, e.g. a vCPU thread doing synchronous block I/O for a flash
++     * device.  If they consume a CQE and leave its re-arm queued, the kernel
++     * no longer watches that fd: when it is the AioContext's notifier, every
++     * later aio_notify() is lost until an unrelated fd wakes the main loop.
++     */
++    if (ctx == qemu_get_aio_context() &&
++        io_uring_sq_ready(&ctx->fdmon_io_uring)) {
++        while (io_uring_submit(&ctx->fdmon_io_uring) == -EINTR) {
++            /* Keep trying if syscall was interrupted */
++        }
++    }
++
++    return ret;
+ }
+ 
+ static bool fdmon_io_uring_need_wait(AioContext *ctx)
