@@ -1,6 +1,9 @@
 # What a NixOS image needs on EC2 Nitro instances beyond what NixOS already
 # does by default.
 {
+  # EC2 describes its hardware with ACPI.
+  hardware.deviceTree.enable = false;
+
   boot.kernelParams = [
     # `aws ec2 get-console-output` reads the first serial port.
     "console=ttyS0,115200n8"
