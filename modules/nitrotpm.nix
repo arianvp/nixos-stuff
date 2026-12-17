@@ -11,6 +11,9 @@
 # PCR 12. `system.build.predict-pcr12 <user data file>` prints the PCR 12 that
 # results, so that a policy can bind the exact user data, too.
 #
+# With ./measured-boot.nix in the same image variant, the prediction includes
+# PCR 11 as of the "ready" boot phase.
+#
 # Add it to the image variant whose firmware boots the UKI, such as
 # ./single-uki.nix, as the command line of that UKI pins the store of that
 # image.
@@ -43,11 +46,24 @@ in
   boot.initrd.systemd.tpm2.pcrosseparator.enable = true;
 
   system.build.pcrs =
-    pkgs.runCommand "${config.image.baseName}-pcrs.json" { nativeBuildInputs = [ nitrotpm-tools ]; }
-      ''
-        nitro-tpm-pcr-compute --image ${config.system.build.uki}/${config.system.boot.loader.ukiFile} \
-          --systemd-pcrosseparator > $out
-      '';
+    pkgs.runCommand "${config.image.baseName}-pcrs.json"
+      {
+        nativeBuildInputs = [
+          nitrotpm-tools
+          pkgs.buildPackages.jq
+        ];
+      }
+      (
+        ''
+          nitro-tpm-pcr-compute --image ${config.system.build.uki}/${config.system.boot.loader.ukiFile} \
+            --systemd-pcrosseparator > $out
+        ''
+        + lib.optionalString (config.system.build ? pcr11) ''
+          jq --slurpfile pcr11 ${config.system.build.pcr11} \
+            '.Measurements.PCR11 = $pcr11[0].sha384[0].hash' $out > pcrs.json
+          mv pcrs.json $out
+        ''
+      );
 
   system.build.predict-pcr12 = lib.mkIf (config.systemd.imds.enable or false) (
     pkgs.writers.writeDashBin "predict-pcr12" ''
