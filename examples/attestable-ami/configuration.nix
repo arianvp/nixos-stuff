@@ -1,32 +1,80 @@
-# The appliance: generic building blocks from ./modules, the EC2 specifics, and
-# the workload.
+# The appliance: the modules of ../../modules put together for EC2. KMS only
+# releases its secret and its TLS key to an instance running this very image
+# with the user data the key policy names. It also launches the Nitro Sandbox
+# of ./sandbox.nix.
+{ lib, guest, ... }:
 {
   imports = [
-    ./modules/appliance.nix
-    ./modules/boot-state.nix
-    ./modules/ec2.nix
-    ./modules/nitrotpm.nix
+    ../../modules/appliance.nix
+    ../../modules/boot-state.nix
+    ../../modules/ec2.nix
+    ../../modules/imds
+    ../../modules/kms-decrypt
+    ../../modules/lockdown.nix
+    ../../modules/module-signing.nix
+    ../../modules/nitro-sandbox
+    ../../modules/tls-identity.nix
   ];
 
-  image.modules.attestable-ami = ./modules/single-uki.nix;
+  image.modules.attestable-ami.imports = [
+    ../../modules/single-uki.nix
+    ../../modules/ipe.nix
+    ../../modules/nitrotpm.nix
+  ];
 
   system.image = {
     id = "attestable-ami";
     version = "1";
   };
 
-  # Not needed on EC2, but lets the test boot the very image that gets uploaded.
+  # Not needed on EC2, but lets the tests boot the very image that gets
+  # uploaded.
   boot.initrd.availableKernelModules = [
     "virtio_pci"
     "virtio_blk"
   ];
 
-  # NitroTPM measures into the SHA-384 bank.
-  services.log-boot-state.pcrBank = "sha384";
+  security.enforceModuleSignatures = true;
+  security.lockdown = "confidentiality";
 
-  nixpkgs.overlays = [
-    (final: prev: { nitrotpm-tools = final.callPackage ./nitrotpm-tools.nix { }; })
-  ];
+  systemd.imds.enable = true;
+
+  services.log-boot-state = {
+    enable = true;
+    # NitroTPM measures into the SHA-384 bank.
+    pcrBank = "sha384";
+  };
+
+  # Decrypts the `kms.example` credential from the user data to
+  # /run/kms-decrypt/example.
+  services.kms-decrypt = {
+    keyId = lib.fileContents ./kms-key-arn.txt;
+    secrets.example = { };
+  };
+
+  services.tls-identity = {
+    enable = true;
+    services = [ "nginx" ];
+  };
+
+  services.nginx = {
+    enable = true;
+    virtualHosts.default = {
+      default = true;
+      onlySSL = true;
+      sslCertificate = "/run/credentials/nginx.service/tls-identity.crt";
+      sslCertificateKey = "/run/credentials/nginx.service/tls-identity.key";
+      locations."/".return = "200 'served by an attested image\\n'";
+    };
+  };
+  # Only checks the configuration, which the build already did, and is a
+  # shell script.
+  systemd.services.nginx.preStart = lib.mkForce "";
+
+  services.nitro-sandbox = guest.config.system.build.nitro-sandbox // {
+    enable = true;
+    logPort = 5000;
+  };
 
   system.stateVersion = "26.05";
 }
