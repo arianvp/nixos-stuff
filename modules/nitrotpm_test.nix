@@ -1,0 +1,67 @@
+# Boots the disk image of ./single-uki.nix under OVMF with a software TPM, and
+# checks that the PCRs the firmware measured into the SHA-384 bank, which is
+# the bank NitroTPM uses, are the ones `system.build.pcrs` predicts.
+{ lib, ... }:
+{
+  name = "nitrotpm";
+
+  globalTimeout = 300;
+
+  nodes.machine = {
+    image.modules.single-uki.imports = [
+      ./single-uki.nix
+      ./nitrotpm.nix
+    ];
+
+    system.image.id = "nitrotpm";
+
+    boot.loader.grub.enable = false;
+
+    virtualisation = {
+      directBoot.enable = false;
+      useEFIBoot = true;
+      tpm.enable = true;
+      mountHostNixStore = false;
+      fileSystems = lib.mkVMOverride { };
+    };
+    fileSystems."/" = {
+      fsType = "tmpfs";
+      options = [ "mode=0755" ];
+    };
+  };
+
+  testScript =
+    { nodes, ... }:
+    let
+      image = nodes.machine.system.build.images.single-uki;
+    in
+    ''
+      import json
+      import os
+      import subprocess
+      import tempfile
+
+      with open("${image.passthru.config.system.build.pcrs}") as f:
+          expected = json.load(f)["Measurements"]
+      t.assertEqual(expected.pop("HashAlgorithm"), "SHA384")
+
+      disk = tempfile.NamedTemporaryFile()
+      subprocess.run(
+          ["${nodes.machine.virtualisation.qemu.package}/bin/qemu-img", "create",
+           "-f", "qcow2", "-F", "raw", "-b", "${image}/${image.passthru.filePath}", disk.name],
+          check=True,
+      )
+      os.environ["NIX_DISK_IMAGE"] = disk.name
+      machine.start()
+      machine.wait_for_unit("multi-user.target", timeout=90)
+
+      for name, digest in expected.items():
+          with subtest(f"{name} matches the prediction"):
+              t.assertEqual(
+                  machine.succeed(
+                      f"cat /sys/class/tpm/tpm0/pcr-sha384/{name.removeprefix('PCR')}", timeout=30
+                  ).strip().lower(),
+                  digest.lower(),
+              )
+    '';
+}
