@@ -19,6 +19,7 @@
   image.modules.attestable-ami.imports = [
     ../../modules/single-uki.nix
     ../../modules/ipe.nix
+    ../../modules/measured-boot.nix
     ../../modules/nitrotpm.nix
   ];
 
@@ -43,6 +44,12 @@
     enable = true;
     # NitroTPM measures into the SHA-384 bank.
     pcrBank = "sha384";
+    pcrs = [
+      4
+      7
+      11
+      12
+    ];
   };
 
   # Decrypts the `kms.example` credential from the user data to

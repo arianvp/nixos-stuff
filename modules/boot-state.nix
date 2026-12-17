@@ -34,7 +34,11 @@ in
     systemd.services.log-boot-state = {
       description = "Print the boot measurements and the kernel's security state";
       wantedBy = [ "multi-user.target" ];
-      after = [ "tpm2.target" ];
+      after = [
+        "tpm2.target"
+        # Measures the "ready" boot phase into PCR 11.
+        "systemd-pcrphase.service"
+      ];
       serviceConfig = {
         Type = "oneshot";
         ExecStart = [
