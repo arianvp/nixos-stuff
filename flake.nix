@@ -3,7 +3,7 @@
 
   inputs = {
     unstable.url = "github:NixOS/nixpkgs/nixos-unstable-small";
-    stable.url = "github:NixOS/nixpkgs/nixos-26.05";
+    stable.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixos-hardware.url = "github:NixOS/nixos-hardware";
 
     lanzaboote = {
