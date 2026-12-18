@@ -5,7 +5,10 @@
   ...
 }:
 {
-  imports = [ ./aws-subagents.nix ];
+  imports = [
+    ./aws-subagents.nix
+    ./rex.nix
+  ];
 
   #
   home.packages = [
