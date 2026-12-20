@@ -1,7 +1,8 @@
 # The appliance: the modules of ../../modules put together for EC2. KMS only
 # releases its secret and its TLS key to an instance running this very image
 # with the user data the key policy names. It also launches the Nitro Sandbox
-# of ./sandbox.nix.
+# of ./sandbox.nix, with a network through which the sandbox asks KMS for a
+# secret of its own, which KMS releases to that sandbox only.
 { lib, guest, ... }:
 {
   imports = [
@@ -82,6 +83,7 @@
   services.nitro-sandbox = guest.config.system.build.nitro-sandbox // {
     enable = true;
     logPort = 5000;
+    network.enable = true;
   };
 
   system.stateVersion = "26.05";

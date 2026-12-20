@@ -8,6 +8,9 @@
 # key as well: an operator could otherwise start the genuine image against a key
 # and ciphertext of their own, and feed it secrets they know. The key is part of
 # the configuration instead.
+#
+# In a Nitro Sandbox, `package` set to ../nitro-sandbox/kms-decrypt/package.nix
+# makes the requests with an attestation document of the sandbox's NSM instead.
 {
   config,
   lib,
@@ -48,7 +51,10 @@ in
         };
       });
       defaultText = lib.literalMD "the `nitro-tpm-kms-decrypt` example of `pkgs.nitrotpm-tools`";
-      description = "Package providing `nitro-tpm-kms-decrypt`.";
+      description = ''
+        Package whose main program decrypts as `nitro-tpm-kms-decrypt` does:
+        given `--key-id` and `--ciphertext-file`, it prints the plaintext.
+      '';
     };
 
     keyId = lib.mkOption {
@@ -92,6 +98,8 @@ in
         after = [
           "network-online.target"
           "tpm2.target"
+          # TLS and the request's signature need the right time.
+          "time-sync.target"
           # Imports credentials from the instance's user data into /run/credstore.
           "systemd-imds-import.service"
           # A policy that binds PCR 11 only holds once the "ready" boot phase is
