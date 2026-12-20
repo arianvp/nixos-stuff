@@ -50,6 +50,8 @@ let
     NETDEVICES = "y";
     NET_CORE = "y";
     VIRTIO_NET = "y";
+    # For networkd's DHCP client.
+    PACKET = "y";
     VSOCKETS = "y";
     VIRTIO_VSOCKETS = "y";
     # Attestation.

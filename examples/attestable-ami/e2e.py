@@ -1,11 +1,11 @@
 """Tests the example end to end on EC2, against the real NitroTPM, KMS and
 IMDS that the VM tests only stand in for.
 
-It creates a KMS key, an IAM role, an Elastic IP, a security group, an AMI and
-instances, all tagged with the run, and removes them again on exit, except for
-the key, which KMS only deletes after 7 days. KEEP=1 keeps everything. The
-consoles of the instances, which are gone after the run, stay in a temporary
-directory.
+It creates two KMS keys, one for the instance and one for its Nitro Sandbox,
+an IAM role, an Elastic IP, a security group, an AMI and instances, all tagged
+with the run, and removes them again on exit, except for the keys, which KMS
+only deletes after 7 days. KEEP=1 keeps everything. The consoles of the
+instances, which are gone after the run, stay in a temporary directory.
 """
 
 import base64
@@ -32,8 +32,10 @@ from cryptography.x509.oid import NameOID
 
 
 ALIAS = "@alias@"
+SANDBOX_ALIAS = "@sandbox_alias@"
 IMAGE = "@image@"
 PCRS = "@pcrs@"
+SANDBOX_PCRS = "@sandbox_pcrs@"
 PREDICT_PCR12 = "@predict_pcr12@"
 UEFI_DATA = "@uefi_data@"
 ARCHITECTURE = "@architecture@"
@@ -89,9 +91,9 @@ def retry(action, retryable, what):
     raise RuntimeError(f"{what} never became usable")
 
 
-def create_key(cleanup, account):
+def create_key(cleanup, account, alias):
     # The account may administer the key, but nobody may decrypt with it
-    # until the policy names the instance role and its PCRs.
+    # until the policy names the instance role and the PCRs of what may.
     policy = {
         "Version": "2012-10-17",
         "Statement": [{
@@ -110,10 +112,10 @@ def create_key(cleanup, account):
     cleanup.callback(kms.schedule_key_deletion, KeyId=key, PendingWindowInDays=7)
     # The image decrypts with whatever key the alias points at.
     try:
-        kms.create_alias(AliasName=ALIAS, TargetKeyId=key)
+        kms.create_alias(AliasName=alias, TargetKeyId=key)
     except kms.exceptions.AlreadyExistsException:
-        kms.update_alias(AliasName=ALIAS, TargetKeyId=key)
-    cleanup.callback(kms.delete_alias, AliasName=ALIAS)
+        kms.update_alias(AliasName=alias, TargetKeyId=key)
+    cleanup.callback(kms.delete_alias, AliasName=alias)
     return key, policy
 
 
@@ -311,8 +313,9 @@ def fetch(url, ca, timeout=30):
 def main(cleanup):
     account = boto3.client("sts").get_caller_identity()["Account"]
 
-    log("creating a KMS key nobody may decrypt with yet, and the instance role")
-    key, policy = create_key(cleanup, account)
+    log("creating KMS keys nobody may decrypt with yet, and the instance role")
+    key, policy = create_key(cleanup, account, ALIAS)
+    sandbox_key, sandbox_policy = create_key(cleanup, account, SANDBOX_ALIAS)
     role = create_role(cleanup)
 
     log("allocating an Elastic IP, and a security group for HTTPS from here")
@@ -328,14 +331,17 @@ def main(cleanup):
         GroupId=group, IpProtocol="tcp", FromPort=443, ToPort=443, CidrIp=f"{me}/32"
     )
 
-    log(f"encrypting a secret, and a TLS key pair for {address}")
+    log(f"encrypting a secret, a TLS key pair for {address}, and a secret for the sandbox")
     ciphertext = kms.encrypt(KeyId=key, Plaintext=os.urandom(32))["CiphertextBlob"]
     pair = kms.generate_data_key_pair_without_plaintext(KeyId=key, KeyPairSpec="ECC_NIST_P256")
     ca, certificate = certify(pair["PublicKey"], address)
+    sandbox_secret = os.urandom(32)
+    sandbox_ciphertext = kms.encrypt(KeyId=sandbox_key, Plaintext=sandbox_secret)["CiphertextBlob"]
     user_data = json.dumps({"systemd.credentials": [
         {"name": "kms.example", "text": base64.b64encode(ciphertext).decode()},
         {"name": "kms.tls-identity", "text": base64.b64encode(pair["PrivateKeyCiphertextBlob"]).decode()},
         {"name": "tls-identity.certificate", "text": certificate},
+        {"name": "kms.nitro-sandbox", "text": base64.b64encode(sandbox_ciphertext).decode()},
     ]})
 
     with open(PCRS) as f:
@@ -356,17 +362,38 @@ def main(cleanup):
             f"kms:RecipientAttestation:NitroTPM{pcr}": value for pcr, value in expected.items()
         }},
     })
-    retry(
-        lambda: kms.put_key_policy(KeyId=key, Policy=json.dumps(policy)),
-        lambda error: isinstance(error, kms.exceptions.MalformedPolicyDocumentException),
-        "the instance role",
-    )
+    # Only an attestation document of the sandbox's NSM has a PCR0, which
+    # covers the sandbox's kernel, initrd and command line, and with it the
+    # root hash of its store. The instance's NitroTPM documents have none, so
+    # the instance itself can't decrypt the sandbox's secret, whatever it asks.
+    with open(SANDBOX_PCRS) as f:
+        sandbox_pcr0 = json.load(f)["PCR0"]
+    log(f"expecting the sandbox's PCR0 to be {sandbox_pcr0}")
+    sandbox_policy["Statement"].append({
+        "Sid": "AttestedSandboxDecrypt",
+        "Effect": "Allow",
+        "Principal": {"AWS": role},
+        "Action": "kms:Decrypt",
+        "Resource": "*",
+        "Condition": {"StringEqualsIgnoreCase": {"kms:RecipientAttestation:PCR0": sandbox_pcr0}},
+    })
+    for k, p in ((key, policy), (sandbox_key, sandbox_policy)):
+        retry(
+            lambda: kms.put_key_policy(KeyId=k, Policy=json.dumps(p)),
+            lambda error: isinstance(error, kms.exceptions.MalformedPolicyDocumentException),
+            "the instance role",
+        )
 
     snapshot = upload(cleanup, IMAGE)
     with open(UEFI_DATA) as f:
         uefi_data = f.read().strip()
     ami = register(cleanup, "image", snapshot, BootMode="uefi", TpmSupport="v2.0", UefiData=uefi_data)
-    run = {"IamInstanceProfile": {"Name": RUN}, "EnclaveOptions": {"Enabled": True}}
+    run = {
+        "IamInstanceProfile": {"Name": RUN},
+        "EnclaveOptions": {"Enabled": True},
+        # The sandbox's IMDS replies pass through the instance, one hop more.
+        "MetadataOptions": {"HttpTokens": "required", "HttpPutResponseHopLimit": 2},
+    }
 
     log("launching the image with the user data, and with other user data")
     instance = launch(cleanup, ami, group, UserData=user_data, **run)
@@ -391,8 +418,15 @@ def main(cleanup):
         "the instance serves TLS with the key KMS released to it",
     )
     hello = "Hello from a Nitro Sandbox"
+    holds = "It holds (a|no) secret"
     # The sandbox boots after the parent has, a minute or so after launch.
-    check(hello in console(instance, hello, timeout=90), "the instance spawns a Nitro Sandbox")
+    # Without a network it waits for it for two minutes before it says so.
+    output = console(instance, hello, holds, timeout=240)
+    check(hello in output, "the instance spawns a Nitro Sandbox")
+    check(
+        f"It holds a secret with SHA-256 {hashlib.sha256(sandbox_secret).hexdigest()}" in output,
+        "KMS releases the sandbox's secret to the sandbox",
+    )
 
     output = console(other, DECRYPTED)
     check(

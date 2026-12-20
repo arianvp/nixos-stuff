@@ -1,10 +1,10 @@
 # Packages ./e2e.py, which tests the example end to end on EC2, with the image
 # it uploads.
 #
-# The KMS key only exists once the test runs, so its image pins an alias that
-# the test points at the key, rather than the key's ARN. An administrator of
-# the account could point the alias elsewhere, which is why real images pin
-# the ARN.
+# The KMS keys only exist once the test runs, so its image pins aliases that
+# the test points at the keys, rather than the keys' ARNs. An administrator of
+# the account could point an alias elsewhere, which is why real images pin
+# the ARNs.
 {
   lib,
   writers,
@@ -13,12 +13,27 @@
 }:
 let
   alias = "alias/attestable-ami-e2e";
+  sandboxAlias = "alias/attestable-ami-e2e-sandbox";
 
   image =
     (appliance.extendModules {
-      modules = [ { services.kms-decrypt.keyId = lib.mkForce alias; } ];
+      modules = [
+        {
+          services.kms-decrypt.keyId = lib.mkForce alias;
+          _module.args.guest = lib.mkForce (
+            appliance._module.args.guest.extendModules {
+              modules = [ { services.kms-decrypt.keyId = lib.mkForce sandboxAlias; } ];
+            }
+          );
+        }
+      ];
     }).config.system.build.images.attestable-ami;
-  inherit (image.passthru.config.system.build) pcrs predict-pcr12 secureBoot;
+  inherit (image.passthru.config.system.build)
+    pcrs
+    predict-pcr12
+    secureBoot
+    nitro-sandbox-image
+    ;
 
   inherit (appliance.config.nixpkgs) hostPlatform;
   # Enclaves need at least 4 vCPUs.
@@ -38,8 +53,10 @@ writers.writePython3Bin "e2e"
     lib.replaceStrings
       [
         "@alias@"
+        "@sandbox_alias@"
         "@image@"
         "@pcrs@"
+        "@sandbox_pcrs@"
         "@predict_pcr12@"
         "@uefi_data@"
         "@architecture@"
@@ -47,8 +64,10 @@ writers.writePython3Bin "e2e"
       ]
       [
         alias
+        sandboxAlias
         "${image}/${image.passthru.filePath}"
         "${pcrs}"
+        "${nitro-sandbox-image}/pcrs.json"
         "${predict-pcr12}/bin/predict-pcr12"
         "${secureBoot}/uefi-data.aws"
         hostPlatform.linuxArch

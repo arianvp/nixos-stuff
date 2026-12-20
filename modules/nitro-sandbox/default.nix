@@ -2,50 +2,79 @@
 # its parent EC2 instance, not nested inside it. This makes the machine a
 # parent: it runs a kernel with AWS's extension of the Nitro Enclaves driver,
 # reserves the memory pool sandboxes run in, launches a sandbox at boot with
-# Firecracker, and can print what the sandbox sends over vsock to the console.
+# Firecracker, can print what the sandbox sends over vsock to the console, and
+# can give the sandbox a network through the parent.
 {
   config,
   lib,
   pkgs,
+  utils,
   ...
 }:
 let
   cfg = config.services.nitro-sandbox;
   source = pkgs.callPackage ./source.nix { };
 
-  firecrackerConfig =
-    pkgs.runCommand "nitro-sandbox.json"
+  # Part of the image, whose flags Firecracker requires to match its own.
+  cpuOvercommit = true;
+
+  tap = "nitro-sandbox";
+  tapDevice = "${utils.escapeSystemdPath "/sys/subsystem/net/devices/${tap}"}.device";
+
+  # The image the sandbox boots, built here rather than by Firecracker, which
+  # doesn't tell the PCRs of an image it builds. `pcrs.json` has the ones that
+  # `eif_build` computes. The image records its build time, which only PCR6
+  # measures.
+  image =
+    pkgs.runCommand "nitro-sandbox-image"
       {
-        nativeBuildInputs = [ pkgs.buildPackages.jq ];
-        config = builtins.toJSON {
-          boot-source = {
-            kernel_image_path = cfg.kernel;
-          }
-          // lib.optionalAttrs (cfg.initrd != null) { initrd_path = cfg.initrd; };
-          machine-config = {
-            vcpu_count = cfg.vcpus;
-            mem_size_mib = cfg.memory;
-          };
-          drives = lib.mapAttrsToList (name: drive: {
-            drive_id = name;
-            path_on_host = drive.path;
-            is_root_device = false;
-            is_read_only = drive.readOnly;
-          }) cfg.drives;
-          vsock = {
-            guest_cid = 3;
-            uds_path = cfg.vsockSocket;
-          };
-          # Makes it a sandbox rather than a KVM microVM. Confidential mode,
-          # the default, keeps the sandbox's memory out of the parent's reach.
-          enclave.cpu_overcommit = true;
-        };
-        passAsFile = [ "config" ];
+        nativeBuildInputs = [
+          (pkgs.buildPackages.callPackage ./eif-build.nix { })
+          pkgs.buildPackages.jq
+        ];
       }
       ''
-        jq --rawfile cmdline ${cfg.cmdline} '."boot-source".boot_args = $cmdline' \
-          $configPath > $out
+        mkdir $out
+        eif_build \
+          --kernel ${cfg.kernel} \
+          --cmdline "$(cat ${cfg.cmdline})" \
+          --ramdisk ${cfg.initrd} \
+          --arch ${pkgs.stdenv.hostPlatform.parsed.cpu.name} \
+          --pcie \
+          --pcie-virtio \
+          ${lib.optionalString cpuOvercommit "--cpu-overcommit"} \
+          --build-time 1970-01-01T00:00:00+00:00 \
+          --output $out/image.eif > eif_build.out
+        sed -n '/^{/,$p' eif_build.out | jq . > $out/pcrs.json
       '';
+
+  firecrackerConfig = pkgs.writeText "nitro-sandbox.json" (
+    builtins.toJSON {
+      # The image holds the initrd and the command line too.
+      boot-source.kernel_image_path = "${image}/image.eif";
+      machine-config = {
+        vcpu_count = cfg.vcpus;
+        mem_size_mib = cfg.memory;
+      };
+      drives = lib.mapAttrsToList (name: drive: {
+        drive_id = name;
+        path_on_host = drive.path;
+        is_root_device = false;
+        is_read_only = drive.readOnly;
+      }) cfg.drives;
+      vsock = {
+        guest_cid = 3;
+        uds_path = cfg.vsockSocket;
+      };
+      network-interfaces = lib.optional cfg.network.enable {
+        iface_id = "eth0";
+        host_dev_name = tap;
+      };
+      # Makes it a sandbox rather than a KVM microVM. Confidential mode, the
+      # default, keeps the sandbox's memory out of the parent's reach.
+      enclave.cpu_overcommit = cpuOvercommit;
+    }
+  );
 in
 {
   options.services.nitro-sandbox = {
@@ -60,8 +89,7 @@ in
     };
 
     initrd = lib.mkOption {
-      type = lib.types.nullOr lib.types.path;
-      default = null;
+      type = lib.types.path;
       description = "The sandbox's initrd.";
     };
 
@@ -143,6 +171,31 @@ in
         sends to the parent's journal and console.
       '';
     };
+
+    network = {
+      enable = lib.mkEnableOption ''
+        a network interface for the sandbox, whose traffic the parent routes
+        to its own network with NAT. It hands the sandbox an address and DNS
+        servers by DHCP. The parent sees and controls all of the sandbox's
+        traffic, so the sandbox has to protect what it sends itself, for
+        example with TLS
+      '';
+
+      address = lib.mkOption {
+        type = lib.types.str;
+        default = "192.168.254.1/30";
+        description = ''
+          The parent's address on the sandbox's link, with the prefix of the
+          subnet from which the sandbox gets its own.
+        '';
+      };
+
+      dns = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ "169.254.169.253" ];
+        description = "The DNS servers the sandbox is told to use: by default the VPC's resolver.";
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -190,10 +243,44 @@ in
       };
     };
 
+    systemd.network = lib.mkIf cfg.network.enable {
+      enable = true;
+      netdevs.${tap} = {
+        netdevConfig = {
+          Name = tap;
+          Kind = "tap";
+        };
+        # As Firecracker opens it.
+        tapConfig.VNetHeader = true;
+      };
+      networks.${tap} = {
+        matchConfig.Name = tap;
+        address = [ cfg.network.address ];
+        networkConfig = {
+          # Ready before the sandbox starts, and after it stops.
+          ConfigureWithoutCarrier = true;
+          DHCPServer = true;
+          IPMasquerade = "ipv4";
+        };
+        dhcpServerConfig = {
+          EmitDNS = true;
+          DNS = cfg.network.dns;
+        };
+        # It has no carrier until the sandbox runs.
+        linkConfig.RequiredForOnline = "no";
+      };
+    };
+
+    # DHCP requests from the sandbox.
+    networking.firewall.interfaces.${tap}.allowedUDPPorts = lib.mkIf cfg.network.enable [ 67 ];
+
+    system.build.nitro-sandbox-image = image;
+
     systemd.services.nitro-sandbox = {
       description = "Nitro Sandbox";
       wantedBy = [ "multi-user.target" ];
-      after = [ "sockets.target" ];
+      wants = lib.optional cfg.network.enable tapDevice;
+      after = [ "sockets.target" ] ++ lib.optional cfg.network.enable tapDevice;
       # Only on instances launched with enclaves enabled.
       unitConfig.ConditionPathExists = "/dev/nitro_enclaves";
       serviceConfig = {
