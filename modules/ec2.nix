@@ -4,6 +4,9 @@
   # EC2 describes its hardware with ACPI.
   hardware.deviceTree.enable = false;
 
+  # The network card, which the initrd needs for ../imds.
+  boot.initrd.availableKernelModules = [ "ena" ];
+
   boot.kernelParams = [
     # `aws ec2 get-console-output` reads the first serial port.
     "console=ttyS0,115200n8"

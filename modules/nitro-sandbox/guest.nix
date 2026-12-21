@@ -44,9 +44,16 @@ in
     # configuration reaches it through the parent.
     "systemd.imds.network=off"
     # A sandbox has no SMBIOS, whose device systemd's IMDS units would
-    # otherwise wait for until it times out.
+    # otherwise wait for until it times out, in the initrd and after it.
+    "rd.systemd.mask=sys-devices-virtual-dmi-id.device"
     "systemd.mask=sys-devices-virtual-dmi-id.device"
   ];
+
+  # The parent's DHCP server has one address for the sandbox, so the initrd and
+  # the system ask for it as one client, rather than by their machine IDs,
+  # which differ.
+  boot.initrd.systemd.network.config.dhcpV4Config.DUIDType = lib.mkIf config.boot.initrd.network.enable "link-layer";
+  systemd.network.config.dhcpV4Config.DUIDType = lib.mkIf config.boot.initrd.network.enable "link-layer";
 
   # Amazon Time Sync, through the parent. Talking to AWS needs the right time
   # for TLS and for request signatures, so time-sync.target waits for it.
