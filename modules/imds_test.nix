@@ -54,7 +54,11 @@ in
       imds.wait_for_unit("dnsmasq.service", timeout=60)
 
       machine.start()
-      machine.wait_for_unit("systemd-imds-import.service", timeout=90)
+      machine.wait_for_unit("multi-user.target", timeout=120)
+
+      with subtest("The initrd imports the credentials, and the system doesn't again"):
+          machine.succeed("journalctl -b -u systemd-imds-import.service --grep 'Finished'")
+          machine.fail("systemctl cat systemd-imds-import.service")
 
       with subtest("Every IMDS unit the generator pulls in is installed"):
           t.assertEqual(
