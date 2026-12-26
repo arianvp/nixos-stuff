@@ -31,10 +31,6 @@
 
   boot.enableContainers = true;
 
-  virtualisation.podman.enable = true;
-  virtualisation.podman.dockerSocket.enable = true;
-  virtualisation.podman.dockerCompat = true;
-
   services.fwupd.enable = true;
 
   environment.shellAliases.sudo = "run0";
@@ -99,7 +95,6 @@
     extraGroups = [
       "wheel"
       "tss"
-      "podman"
     ];
   };
 
