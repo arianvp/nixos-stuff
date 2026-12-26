@@ -25,7 +25,11 @@
     ./rice.nix
     ./silent-boot.nix
     ./ampex210.nix
+    ../../modules/lockdown.nix
+    ../../modules/toplevel-kernel-certificates.nix
   ];
+
+  security.lockdown = "integrity";
 
   services.openssh.enable = true;
 
