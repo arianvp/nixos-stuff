@@ -33,6 +33,8 @@
 
   services.openssh.enable = true;
 
+  security.lockKernelModules = true;
+
   boot.enableContainers = true;
 
   virtualisation.podman.enable = true;
@@ -45,13 +47,7 @@
 
   security.sudo.enable = false;
 
-  fileSystems = {
-    "/tmp" = {
-      device = "tmpfs";
-      fsType = "tmpfs";
-      # options = [ "nosuid" "nodev" "size=4G" ];
-    };
-  };
+  boot.tmp.useTmpfs = true;
 
   services.tailscale.enable = true;
   programs.mtr.enable = true;
