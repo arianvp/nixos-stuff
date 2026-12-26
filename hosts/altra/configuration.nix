@@ -50,6 +50,11 @@
   ];
 
   services.yggdrasil.persistentKeys = true;
+
+  services.tailscale = {
+    useRoutingFeatures = "server";
+    extraSetFlags = [ "--advertise-exit-node" ];
+  };
   security.tpm2.enable = true;
 
   # NOTE: temporary measure until we remove the need for sudo
