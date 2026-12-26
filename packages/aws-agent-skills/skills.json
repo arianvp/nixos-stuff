@@ -1,23 +1,27 @@
 {
   "amazon-bedrock": {
-    "version": "v9",
-    "sha256": "b22ff09ef6d9f5d14fbc8a690e52479a3aa2dc6480a37cfce21d75e12cc73f30"
+    "version": "v11",
+    "sha256": "4ee6db3f1b6911d5606fb8bf9772ca5d7dd93a70d6ed8514052b05d1b9f79281"
   },
   "aws-ai-ml": {
-    "version": "v8",
-    "sha256": "1f824e5b152db0becda83ba72a132c1bc1a188071ced49d9f0e50d9449a8469a"
+    "version": "v10",
+    "sha256": "1e8932d43523670839cd338075d4ca0c3c2cbeae4ebac44e1f8497ce71caec81"
   },
   "aws-amplify": {
-    "version": "v2",
-    "sha256": "756939efa483882958124f2b6f3dc0f723fd327701e14e74a70ce2d5f0203bd1"
+    "version": "v3",
+    "sha256": "7cd27bcb4f78f05d6126a678ec8d91802b510ff9e867570cc4504cbcc5d96a86"
+  },
+  "aws-app-monetization": {
+    "version": "v1",
+    "sha256": "867e313c840c58fd180609ba563e5a0d4b7cfecef08a68abfff55419b83a3b57"
   },
   "aws-auth": {
     "version": "v1",
     "sha256": "d2ef609c33358c775861dd90d99386f546ee7d457b5e108e7541fc4b10eb54ae"
   },
   "aws-billing-and-cost-management": {
-    "version": "v1",
-    "sha256": "73bc781376198a4d996098e68c34cfaf840ba20a4104bd10836e05621c35634a"
+    "version": "v2",
+    "sha256": "126a68c642f412a0b2e16a030c02ad135b1fbe267a9c6e328628f24f1ac27fe4"
   },
   "aws-cdk": {
     "version": "v2",
@@ -48,8 +52,8 @@
     "sha256": "17bd2ddcd250f73b62c2176394b0db3516ff96a5395bd696ea2492c113ebf4bb"
   },
   "aws-iam": {
-    "version": "v3",
-    "sha256": "649a1e522534d16b663e4b07ee3aeba03dda054e16b55f5fd28c7a9237df190c"
+    "version": "v4",
+    "sha256": "c745be15fd38f674203cbae374dfdba17bebedd494a9c58052206ad7853ad4e9"
   },
   "aws-investigation": {
     "version": "v1",
@@ -64,20 +68,12 @@
     "sha256": "e6592fcc8806d0c818e467b6af4e03ca36a1525854e03f952d3b35e21b0d07c3"
   },
   "aws-observability": {
-    "version": "v16",
-    "sha256": "40ab738f781bb46bd8c3feaa0ce58c26faaeea2f0dbbe889f9a147eab45e34f2"
+    "version": "v17",
+    "sha256": "18b2fecc289efb37763e85db67b985f20e4fe49d774321f5dc93a51459a17e06"
   },
-  "aws-sdk-js-v3-usage": {
-    "version": "v2",
-    "sha256": "b8023db6e127ea29d958308953308bea56128047d2b856aad71fb0b04621296b"
-  },
-  "aws-sdk-python-usage": {
+  "aws-sdk-usage": {
     "version": "v1",
-    "sha256": "23c5e21478ba87373ed6e19b1937e2062bef4a267c8df9f230b40ece43ecc2be"
-  },
-  "aws-sdk-swift-usage": {
-    "version": "v1",
-    "sha256": "9d8e5dad7a160db3752c90df636526a5210fc3fc746dc24d79449af30120301e"
+    "sha256": "d35495c5d1e7c1a8c067fc63597413cc445c3209e75ae1f195e9ed7dea73aa86"
   },
   "aws-security": {
     "version": "v1",
@@ -96,8 +92,8 @@
     "sha256": "5392c0576325e0f8388ea5ed8b5ced32f649cbf630d04ff296aeb1705568dd7e"
   },
   "launch-with-aws": {
-    "version": "v5",
-    "sha256": "2d44ee3c736ad0077c776049724034a68aec703109e85ba1c5bee4da4d7ec1fb"
+    "version": "v6",
+    "sha256": "e120ffa5c9609c1197c72aa877867d173865784b894d2157eb8697385f727a2c"
   },
   "ocr-document-processing-skill": {
     "version": "v1",
