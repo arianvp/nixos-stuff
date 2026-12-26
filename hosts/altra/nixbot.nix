@@ -1,5 +1,10 @@
 nixbot:
-{ config, options, ... }:
+{
+  config,
+  options,
+  pkgs,
+  ...
+}:
 let
   # `cloudflared tunnel create nixbot` prints this and names its credentials file after it.
   tunnelId = "5d074d69-3044-4137-a9cd-bbf74a454d6b";
@@ -17,6 +22,10 @@ in
     useHTTPS = true;
     nginx.enable = false;
     admins = [ "github:arianvp" ];
+    # nixbot's own package builds nix-eval-jobs against nix 2.35, which nix-eval-jobs >= 2.36 no
+    # longer compiles with. The nixpkgs one is built against the matching nix and has the
+    # features and fixes nixbot pins it for.
+    packages.nix-eval-jobs = pkgs.nix-eval-jobs;
     # Lets opkssh bind ID tokens to its SSH key, see ./patches/nixbot-id-token-nonce.patch.
     packages.nixbot = options.services.nixbot.packages.nixbot.default.overridePythonAttrs (old: {
       patches = old.patches or [ ] ++ [ ./patches/nixbot-id-token-nonce.patch ];
