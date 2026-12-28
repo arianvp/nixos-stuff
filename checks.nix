@@ -73,6 +73,7 @@ in
   spire-openbao = runTest ./tests/spire-openbao.nix;
   spire-http-challenge = runTest ./tests/spire-http-challenge.nix;
   bootloader = runTest ./modules/bootloader/test.nix;
+  altra-nix-firewall = runTest ./hosts/altra/nix-firewall_test.nix;
   ovmf-tpm = runTest ./tests/ovmf-tpm.nix;
   qemu-lost-wakeup = runTest ./tests/qemu-lost-wakeup.nix;
 }
