@@ -1,3 +1,4 @@
+{ home-manager }:
 pkgs:
 let
   pkgs' = pkgs.extend (
@@ -18,6 +19,7 @@ let
             globalTimeout = lib.mkDefault 120;
             meta.timeout = lib.mkDefault (config.globalTimeout + 60);
             logLevel = lib.mkDefault "warning";
+            node.specialArgs = { inherit home-manager; };
           }
         )
         path

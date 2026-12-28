@@ -9,6 +9,7 @@ in
     spire
     he-ddns
     jj-gh-stack
+    jj-server
     git-meta
     otelcol
     aws-agent-skills

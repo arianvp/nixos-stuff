@@ -24,10 +24,41 @@ let
           description = "Path to the SPIFFE Workload API socket.";
         };
 
+        user = lib.mkOption {
+          type = lib.types.str;
+          default = "root";
+          description = ''
+            User that spiffe-helper runs as, and that owns {option}`directory`.
+            Registration entries can select it with `unix:uid` or `unix:user`.
+          '';
+        };
+
         group = lib.mkOption {
           type = lib.types.str;
           default = "root";
-          description = "Group that may read the private key.";
+          description = "Group that may read the private key and the JWT-SVIDs.";
+        };
+
+        jwt = lib.mkOption {
+          type = lib.types.attrsOf (
+            lib.types.submodule (
+              { name, ... }:
+              {
+                options.audience = lib.mkOption {
+                  type = lib.types.str;
+                  default = name;
+                  description = "Audience of the JWT-SVID.";
+                };
+              }
+            )
+          );
+          default = { };
+          example = {
+            jj-server = { };
+          };
+          description = ''
+            JWT-SVIDs to keep next to the X509-SVID, as `paths."jwt-<name>"`.
+          '';
         };
 
         directoryMode = lib.mkOption {
@@ -86,10 +117,14 @@ let
             cert = "${config.directory}/svid.pem";
             key = "${config.directory}/svid.key";
             bundle = "${config.directory}/bundle.pem";
-          };
+          }
+          // lib.mapAttrs' (
+            jwtName: _: lib.nameValuePair "jwt-${jwtName}" "${config.directory}/jwt-${jwtName}.token"
+          ) config.jwt;
           description = ''
             Paths of the files: `cert` (the X509-SVID followed by its
-            intermediates), `key` and `bundle` (the X.509 trust bundle).
+            intermediates), `key`, `bundle` (the X.509 trust bundle) and
+            `jwt-<name>` for each of {option}`jwt`.
           '';
         };
       };
@@ -97,24 +132,34 @@ let
 
   helperConfig =
     svid:
-    format.generate "spiffe-helper.conf" {
-      agent_address = svid.socketPath;
-      cert_dir = svid.directory;
-      daemon_mode = true;
-      svid_file_name = baseNameOf svid.paths.cert;
-      svid_key_file_name = baseNameOf svid.paths.key;
-      svid_bundle_file_name = baseNameOf svid.paths.bundle;
-      cert_file_mode = octal "644";
-      key_file_mode = octal "640";
-    };
+    format.generate "spiffe-helper.conf" (
+      {
+        agent_address = svid.socketPath;
+        cert_dir = svid.directory;
+        daemon_mode = true;
+        svid_file_name = baseNameOf svid.paths.cert;
+        svid_key_file_name = baseNameOf svid.paths.key;
+        svid_bundle_file_name = baseNameOf svid.paths.bundle;
+        cert_file_mode = octal "644";
+        key_file_mode = octal "640";
+        jwt_svid_file_mode = octal "640";
+      }
+      // lib.optionalAttrs (svid.jwt != { }) {
+        # Keyed by name: HCL1 reads a JSON list of objects as labelled blocks
+        jwt_svids = lib.mapAttrs (jwtName: jwt: {
+          jwt_audience = jwt.audience;
+          jwt_svid_file_name = baseNameOf svid.paths."jwt-${jwtName}";
+        }) svid.jwt;
+      }
+    );
 in
 {
   options.spire.svids = lib.mkOption {
     type = lib.types.attrsOf (lib.types.submodule svidModule);
     default = { };
     description = ''
-      X509-SVIDs that spiffe-helper keeps on disk and rotates before they expire,
-      for software that reads its certificates from files.
+      X509- and JWT-SVIDs that spiffe-helper keeps on disk and rotates before
+      they expire, for software that reads its credentials from files.
     '';
   };
 
@@ -146,6 +191,7 @@ in
               TimeoutStartSec = "2min";
               Restart = "always";
               RestartSec = "5s";
+              User = svid.user;
               Group = svid.group;
               UMask = "0022";
               RuntimeDirectory = baseNameOf svid.directory;
