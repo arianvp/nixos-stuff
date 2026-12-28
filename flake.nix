@@ -97,15 +97,14 @@
         "aarch64-linux"
         "aarch64-darwin"
       ] (import ./packages)) (unstable.lib.mapAttrs (_: example: example.packages) attestable-ami);
-      checks =
-        unstable.lib.foldr unstable.lib.recursiveUpdate { } [
-          (forSystems [ "x86_64-linux" "aarch64-linux" ] (import ./checks.nix))
-          (unstable.lib.mapAttrs (_: example: example.checks) attestable-ami)
-          {
-            # Built on every PR so ./herculesCI.nix only has to evaluate the PR's toplevel.
-            aarch64-linux.altra-toplevel = self.nixosConfigurations.altra.config.system.build.toplevel;
-          }
-        ];
+      checks = unstable.lib.foldr unstable.lib.recursiveUpdate { } [
+        (forSystems [ "x86_64-linux" "aarch64-linux" ] (import ./checks.nix { inherit home-manager; }))
+        (unstable.lib.mapAttrs (_: example: example.checks) attestable-ami)
+        {
+          # Built on every PR so ./herculesCI.nix only has to evaluate the PR's toplevel.
+          aarch64-linux.altra-toplevel = self.nixosConfigurations.altra.config.system.build.toplevel;
+        }
+      ];
 
       herculesCI = import ./herculesCI.nix { inherit self unstable nixbot; };
 

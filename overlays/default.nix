@@ -7,6 +7,7 @@ map import [
   ./gnome-ssh-askpass4.nix
   ./he-ddns.nix
   ./jj-gh-stack.nix
+  ./jj-server.nix
   ./git-meta.nix
   ./otelcol.nix
   ./aws-agent-skills.nix

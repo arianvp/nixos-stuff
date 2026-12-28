@@ -8,6 +8,7 @@
     ./claude-code
     ./git-meta.nix
     ./ampex210.nix
+    ./jj-server.nix
   ];
 
   programs.jjui.enable = true;
