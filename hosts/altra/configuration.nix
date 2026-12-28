@@ -45,6 +45,7 @@
     # ../../modules/opentelemetry-collector/exporter-grafanacloud.nix
 
     ../../modules/kubernetes
+    ../../modules/nix/daemon-firewall.nix
 
     ../../websites/nixos.sh
   ];
