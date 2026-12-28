@@ -26,6 +26,11 @@
       url = "github:Mic92/nixbot";
       inputs.nixpkgs.follows = "unstable";
     };
+    nix-grpc-store = {
+      # Has to match the revision of Numtide's farm.
+      url = "github:zimbatm/nix-grpc-store/237a7f234d4a2afe754c8c1e1057374a00a970b7";
+      inputs.nixpkgs.follows = "unstable";
+    };
     rex = {
       url = "https://pkgs.superlogical.com/rex/nix/snapshot.tar.gz";
       inputs.nixpkgs.follows = "unstable";
@@ -40,6 +45,7 @@
       lanzaboote,
       nix-darwin,
       nixbot,
+      nix-grpc-store,
       nixos-hardware,
       rex,
       unstable,
@@ -125,6 +131,7 @@
             inherit
               nixos-hardware
               homeManagerModule
+              nix-grpc-store
               nixbot
               rex
               ;

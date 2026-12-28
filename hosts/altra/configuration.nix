@@ -1,6 +1,7 @@
 {
   nixos-hardware,
   homeManagerModule,
+  nix-grpc-store,
   nixbot,
   rex,
 }:
@@ -22,6 +23,7 @@
     (import ./nixbot.nix nixbot)
     (import ./rex.nix rex)
     ./opkssh.nix
+    (import ./numtide-farm.nix { inherit nix-grpc-store; })
 
     # TODO: something better
     ../../modules/base-interactive.nix
