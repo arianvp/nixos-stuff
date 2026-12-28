@@ -94,6 +94,27 @@
         "type": "github"
       }
     },
+    "niks3": {
+      "inputs": {
+        "nixpkgs": [
+          "nix-grpc-store",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797585618,
+        "narHash": "sha256-3y9gxZd/D8Pb63U/lonJGWemw9s+Df7cM/Lv8eKbajw=",
+        "owner": "Mic92",
+        "repo": "niks3",
+        "rev": "51e30e3dfbd46b0954a885267737a8b1fe30cb6e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Mic92",
+        "repo": "niks3",
+        "type": "github"
+      }
+    },
     "nix-darwin": {
       "inputs": {
         "nixpkgs": [
@@ -112,6 +133,28 @@
         "owner": "nix-darwin",
         "ref": "master",
         "repo": "nix-darwin",
+        "type": "github"
+      }
+    },
+    "nix-grpc-store": {
+      "inputs": {
+        "niks3": "niks3",
+        "nixpkgs": [
+          "unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798195976,
+        "narHash": "sha256-tYHu4abL8hWItvb2z04ZMSkeJ/P0AKxsERArUfzo3D4=",
+        "owner": "zimbatm",
+        "repo": "nix-grpc-store",
+        "rev": "237a7f234d4a2afe754c8c1e1057374a00a970b7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "zimbatm",
+        "repo": "nix-grpc-store",
+        "rev": "237a7f234d4a2afe754c8c1e1057374a00a970b7",
         "type": "github"
       }
     },
@@ -211,6 +254,7 @@
         "home-manager": "home-manager",
         "lanzaboote": "lanzaboote",
         "nix-darwin": "nix-darwin",
+        "nix-grpc-store": "nix-grpc-store",
         "nixbot": "nixbot",
         "nixos-hardware": "nixos-hardware",
         "rex": "rex",
