@@ -17,6 +17,7 @@
     ./hardware-configuration.nix
     ./network.nix
     ./spire.nix
+    ./jj-server.nix
     # ./prometheus.nix
     ./he-ddns.nix
     (import ./nixbot.nix nixbot)
