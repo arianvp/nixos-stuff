@@ -69,9 +69,23 @@ let
       value = runTest test.path;
     }) moduleTests
   );
+
+  nitroSandboxParent = discoveredChecks.nitro-sandbox.nodes.parent.config;
+
+  # Slow builds that VM tests share, as jobs of their own so that a failure
+  # shows up once, under its own name, rather than inside every test.
+  sharedBuilds = {
+    qemu-test = pkgs'.qemu_test;
+    ovmf = pkgs'.OVMFFull;
+    nitro-sandbox-parent-kernel = nitroSandboxParent.boot.kernelPackages.kernel;
+    nitro-sandbox-guest-kernel = pkgs.runCommand "nitro-sandbox-guest-kernel" { } ''
+      ln -s ${nitroSandboxParent.services.nitro-sandbox.kernel} $out
+    '';
+  };
 in
 # Merge manually defined tests with discovered module tests
-{
+sharedBuilds
+// {
   spire-openbao = runTest ./tests/spire-openbao.nix;
   spire-http-challenge = runTest ./tests/spire-http-challenge.nix;
   bootloader = runTest ./modules/bootloader/test.nix;
