@@ -23,6 +23,9 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   cargoHash = "sha256-EqEoZMjZaqroPXlrO9sgxjUiOci87V1oeLTC1sinqTI=";
 
+  # SPIRE signs JWT-SVIDs with ES384 by default.
+  patches = [ ./accept-es384-jwts.patch ];
+
   cargoBuildFlags = [
     "--package=jj-server"
     "--package=jj-server-daemon"
